@@ -1,0 +1,1 @@
+{ "name": "edzes-tools", "private": true, "description": "Build helpers (Excel plan table). Not needed to run the app.", "dependencies": { "exceljs": "^4.4.0" } }
