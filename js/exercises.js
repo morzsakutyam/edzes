@@ -28,7 +28,7 @@
     // ---------- Chest / push ----------
     { id: 'db-press', name: 'Dumbbell bench press', muscles: { chest: 1, triceps: 0.5, frontdelts: 0.5 }, load: 'db', place: 'both', demo: SL('dumbbell-chest-press') },
     { id: 'db-incline-press', name: 'Incline dumbbell press', muscles: { chest: 1, frontdelts: 0.5, triceps: 0.5 }, load: 'db', place: 'both', demo: SL('dumbbell-incline-press') },
-    { id: 'db-floor-press', name: 'Dumbbell floor press', muscles: { chest: 1, triceps: 0.5, frontdelts: 0.5 }, load: 'db', place: 'home', demo: SL('floor-press') },
+    { id: 'db-floor-press', name: 'Dumbbell floor press', muscles: { chest: 1, triceps: 0.5, frontdelts: 0.5 }, load: 'db', place: 'home', demo: SL('dumbbell-floor-press') },
     { id: 'db-fly', name: 'Dumbbell fly', muscles: { chest: 1 }, load: 'db', place: 'both', demo: SL('dumbbell-chest-fly') },
     { id: 'machine-chest-press', name: 'Machine chest press', muscles: { chest: 1, triceps: 0.5, frontdelts: 0.5 }, load: 'machine', place: 'gym', demo: SL('machine-chest-press') },
     { id: 'cable-fly', name: 'Cable fly', muscles: { chest: 1 }, load: 'cable', place: 'gym', demo: SL('standing-cable-chest-fly') },

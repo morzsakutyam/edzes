@@ -1,7 +1,7 @@
 // Local test server: serves the app and a tiny fake of GitHub's "contents" API
 // (GET/PUT with the same sha conflict rule), so sync can be tested without a real token.
 // Run: node tools/dev-server.js [port]   then open http://localhost:8765/
-// In the app: Settings → Sync → Advanced → API address = http://localhost:8765/mockgh
+// In the app: Settings → Sync → Advanced → API address = http://localhost:8790/mockgh
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -43,6 +43,10 @@ http.createServer((req, res) => {
       });
       return;
     }
+  }
+  if (/^\/mockgh\/repos\/[^/]+\/[^/]+$/.test(url.pathname)) { // repository check
+    if (!/^Bearer test-/.test(req.headers.authorization || '')) return send(res, 401, { message: 'Bad credentials' });
+    return send(res, 200, { name: url.pathname.split('/').pop(), private: true });
   }
   if (url.pathname === '/mockgh/dump') return send(res, 200, Object.fromEntries([...files].map(([k, v]) => [k, JSON.parse(Buffer.from(v.content, 'base64').toString('utf8'))])));
   let p = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');

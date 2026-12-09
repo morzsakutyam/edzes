@@ -66,26 +66,45 @@
   }
 
   // ---------- comparing two performances of one exercise ----------
-  // Higher weight beats more reps; at the same weight, more total reps wins.
+  // The "main sets" are the working sets at the heaviest weight; lighter normal sets are back-off work.
+  // Status: heavier main weight = up, lighter = down; same weight → more reps = up.
+  // Fewer sets than last time is never called "better"; it is reported as fewer sets.
+  // Big-drop warning (independent of the status):
+  //   same main weight  → total reps on the main sets down by 20% or more;
+  //   weight changed    → estimated strength of the best main set (Epley) down by 10% or more.
+  //   (So 20×10 → 22.5×8 is NOT a drop: fewer reps after a weight increase is the plan.)
   function perfSummary(sets) {
     const kgs = sets.map((s) => Number(s.kg) || 0);
     const topKg = kgs.length ? Math.max(...kgs) : 0;
     const atTop = sets.filter((s) => (Number(s.kg) || 0) === topKg);
-    return { topKg, reps: sets.map((s) => Number(s.reps) || 0), repsAtTop: sum(atTop.map((s) => s.reps)), total: sum(sets.map((s) => s.reps)), n: sets.length };
+    const best = Math.max(0, ...atTop.map((s) => e1rm(s)));
+    return { topKg, atTop, reps: atTop.map((s) => Number(s.reps) || 0), repsAtTop: sum(atTop.map((s) => s.reps)), total: sum(sets.map((s) => s.reps)), n: sets.length, nTop: atTop.length, best };
   }
+  function e1rm(s) { const kg = Number(s.kg) || 0, r = Number(s.reps) || 0; return kg ? kg * (1 + r / 30) : r; }
 
   function compare(todaySets, lastSets) {
     if (!lastSets || !lastSets.length) return { status: 'first', text: 'First time logged' };
     const t = perfSummary(todaySets), l = perfSummary(lastSets);
-    if (t.topKg > l.topKg) return { status: 'up', text: `Heavier: ${fmtKg(t.topKg)} kg (was ${fmtKg(l.topKg)})` };
-    if (t.topKg < l.topKg) return { status: 'down', text: `Lighter: ${fmtKg(t.topKg)} kg (was ${fmtKg(l.topKg)})`, lighter: true };
-    const diff = t.total - l.total;
-    const n = Math.min(t.n, l.n);
-    const sameSetsDiff = sum(t.reps.slice(0, n)) - sum(l.reps.slice(0, n));
-    if (diff > 0 || sameSetsDiff > 0) return { status: 'up', text: `+${Math.max(diff, sameSetsDiff)} reps at ${fmtKg(t.topKg)} kg` };
-    if (diff === 0) return { status: 'same', text: `Same as last time (${t.total} reps)` };
-    const pct = l.total ? (-diff / l.total) : 0;
-    return { status: 'down', text: `${diff} reps vs last time`, bigDrop: pct >= 0.2 && t.n >= l.n };
+    const fewer = t.nTop < l.nTop;
+    const fewerTxt = fewer ? ` · ${t.nTop} main set${t.nTop === 1 ? '' : 's'} (was ${l.nTop})` : '';
+    let bigDrop = false;
+    if (t.topKg === l.topKg) {
+      bigDrop = l.repsAtTop > 0 && (l.repsAtTop - t.repsAtTop) / l.repsAtTop >= 0.2;
+    } else {
+      bigDrop = l.best > 0 && (l.best - t.best) / l.best >= 0.1;
+    }
+    if (t.topKg > l.topKg) return { status: 'up', text: `Heavier: ${fmtKg(t.topKg)} kg (was ${fmtKg(l.topKg)})${fewerTxt}`, bigDrop };
+    if (t.topKg < l.topKg) return { status: 'down', text: `Lighter: ${fmtKg(t.topKg)} kg (was ${fmtKg(l.topKg)})${fewerTxt}`, lighter: true, bigDrop };
+    const n = Math.min(t.nTop, l.nTop);
+    const perSetDiff = sum(t.reps.slice(0, n)) - sum(l.reps.slice(0, n)); // same sets compared
+    if (fewer) {
+      if (perSetDiff < 0) return { status: 'down', text: `${perSetDiff} reps on the sets done${fewerTxt}`, bigDrop };
+      return { status: 'same', text: `Fewer sets than last time${fewerTxt}${perSetDiff > 0 ? `, +${perSetDiff} reps on those` : ''}`, bigDrop, fewer: true };
+    }
+    const diff = t.repsAtTop - l.repsAtTop;
+    if (diff > 0) return { status: 'up', text: `+${diff} reps at ${fmtKg(t.topKg)} kg`, bigDrop };
+    if (diff === 0) return { status: 'same', text: `Same as last time (${t.repsAtTop} reps)`, bigDrop };
+    return { status: 'down', text: `${diff} reps vs last time`, bigDrop };
   }
 
   // ---------- targets: double progression ----------
@@ -107,19 +126,22 @@
     const res = { sets, kg: null, reps: [], hint: '', last: shown, lastText: '', ex, step, rmin, rmax };
 
     const u = unitOf(ex);
+    const easy = mode === 'light' ? 2 : mode === 'deload' ? 3 : 0; // reps in reserve for light / deload days
     if (!last) {
       res.kg = item.startKg != null && item.startKg !== '' ? Number(item.startKg) : (ex.load === 'bw' ? 0 : null);
       res.reps = Array(sets).fill(rmin);
+      const rir = easy ? `stop ${easy}+ reps before failure (${mode === 'light' ? 'light day' : 'deload'})` : 'stop 0–2 reps before failure';
       res.hint = ex.load === 'bw'
-        ? `First time: bodyweight; add kg only if more than ${rmax} ${u} is easy. Stop 0–2 reps before failure.`
-        : `First time: choose a weight you can do for ${rmin}–${rmax} ${u}, 0–2 reps in reserve.`;
+        ? `First time: bodyweight; add kg only if more than ${rmax} ${u} is easy. ${rir[0].toUpperCase() + rir.slice(1)}.`
+        : `First time: choose a weight you can do for ${rmin}–${rmax} ${u}; ${rir}.`;
       return res;
     }
 
     const p = perfSummary(last.sets);
     res.lastText = 'Last: ' + shown.sets.map((s) => fmtSet(s, ex)).join(', ') + (shown !== last ? ` (${shown.session.mode})` : '');
     const lastKg = p.topKg;
-    const atTop = last.sets.filter((s) => (Number(s.kg) || 0) === lastKg);
+    const atTop = p.atTop;
+    const repsAt = (i) => Number((atTop[i] || atTop[atTop.length - 1]).reps) || rmin;
 
     if (mode === 'deload') {
       res.kg = lastKg;
@@ -127,26 +149,25 @@
       res.hint = 'Deload: same weight, half the sets, stop 3+ reps before failure.';
       return res;
     }
+    if (mode === 'light') {
+      res.kg = lastKg;
+      res.reps = Array(sets).fill(Math.max(rmin, Math.min(rmax, repsAt(0) - 2)));
+      res.hint = 'Light day: same weight, half the sets, stop 2 reps before failure. No records today.';
+      return res;
+    }
 
     if (item.progression === false) {
       res.kg = lastKg;
-      res.reps = Array.from({ length: sets }, (_, i) => (atTop[i] ? atTop[i].reps : atTop[atTop.length - 1].reps));
+      res.reps = Array.from({ length: sets }, (_, i) => repsAt(i));
       res.hint = 'Progression off: repeat last time, adjust with − / +.';
-      if (mode === 'light') res.hint = 'Light day: half the sets, stop 2 reps before failure.';
       return res;
     }
 
     const plannedSets = Number(item.sets) || atTop.length;
     // Every planned working set done at the top weight, each at or above the top of the range.
+    // (Lighter "back-off" sets don't count here — log those as drop sets.)
     const allTop = atTop.length >= plannedSets && atTop.slice(0, plannedSets).every((s) => Number(s.reps) >= rmax);
     const anyBelow = atTop.some((s) => Number(s.reps) < rmin);
-
-    if (mode === 'light') {
-      res.kg = lastKg;
-      res.reps = Array(sets).fill(Math.max(rmin, Math.min(rmax, atTop[0] ? atTop[0].reps - 2 : rmin)));
-      res.hint = 'Light day: same weight, half the sets, stop 2 reps before failure. No records today.';
-      return res;
-    }
 
     if (allTop) {
       if (ex.mode === 'time') {
@@ -166,36 +187,42 @@
       return res;
     }
 
-    // Two sessions in a row below the range at the same weight → go one step lighter.
+    // Two sessions in a row below the range at the same weight → one step lighter.
+    // Bodyweight exercises: take the step off the ADDED kg (never below bodyweight).
     const prev = hist[1];
-    const prevBelow = prev && perfSummary(prev.sets).topKg === lastKg && prev.sets.some((s) => Number(s.reps) < rmin);
-    if (anyBelow && prevBelow && ex.load !== 'bw' && lastKg - step > 0) {
-      res.kg = lastKg - step;
-      res.reps = Array(sets).fill(rmin);
-      res.hint = `Below ${rmin} reps twice in a row → drop to ${fmtKg(lastKg - step)} kg and build back up.`;
-      return res;
+    const prevBelow = prev && perfSummary(prev.sets).topKg === lastKg && perfSummary(prev.sets).atTop.some((s) => Number(s.reps) < rmin);
+    if (anyBelow && prevBelow && lastKg > 0) {
+      const lower = Math.max(0, Math.round((lastKg - step) * 100) / 100);
+      if (lower < lastKg && (ex.load === 'bw' || lower > 0)) {
+        res.kg = lower;
+        res.reps = Array(sets).fill(rmin);
+        res.hint = ex.load === 'bw'
+          ? `Below ${rmin} ${u} twice in a row → ${lower ? '+' + fmtKg(lower) + ' kg' : 'bodyweight only'} and build back up.`
+          : `Below ${rmin} ${u} twice in a row → drop to ${fmtKg(lower)} kg and build back up.`;
+        return res;
+      }
     }
 
     res.kg = lastKg;
     const inc = ex.mode === 'time' ? 5 : 1;
-    res.reps = Array.from({ length: sets }, (_, i) => {
-      const prevReps = atTop[i] ? Number(atTop[i].reps) : Number(atTop[atTop.length - 1].reps);
-      return Math.min(rmax, Math.max(rmin, prevReps + inc));
-    });
-    res.hint = anyBelow
+    res.reps = Array.from({ length: sets }, (_, i) => Math.min(rmax, Math.max(rmin, repsAt(i) + inc)));
+    let hint = anyBelow
       ? `Below ${rmin} ${u} last time: same weight, aim for at least ${rmin}.`
       : `Same weight, try +${inc} ${u === 's' ? 's' : 'rep'} per set (goal: ${rmax} on every set).`;
+    if (anyBelow && prevBelow && ex.load === 'bw' && lastKg === 0) hint = `Below ${rmin} ${u} twice in a row: use an easier version for a while (e.g. band-assisted or negatives), or a lower rep range.`;
+    res.hint = hint;
     return res;
   }
 
-  // ---------- weekly hard sets per muscle ----------
+  // ---------- weekly working sets per muscle (estimate) ----------
+  // Normal working sets of normal and light sessions; warm-ups, drop sets and deload sessions excluded.
   function weeklySets(refDate = Date.now()) {
     const wk = weekKey(refDate);
     const counts = {};
     for (const s of DB.all('set')) {
       if (!isWorking(s)) continue;
       const sess = DB.get(s.sessionId);
-      if (!sess || sess.deleted) continue;
+      if (!sess || sess.deleted || sess.mode === 'deload') continue;
       if (weekKey(sess.startedAt) !== wk) continue;
       const ex = exInfo(s.ex);
       for (const [m, w] of Object.entries(ex.muscles || {})) counts[m] = (counts[m] || 0) + w;
@@ -245,7 +272,7 @@
     }
     const workout = (plan.workouts || []).find((w) => w.id === session.workoutId);
     const items = [];
-    let downs = 0, ups = 0;
+    let downs = 0, ups = 0, downTwiceCount = 0;
     for (const [exId, all] of byEx) {
       const ex = exInfo(exId);
       const working = all.filter(isWorking);
@@ -257,9 +284,13 @@
       else if (cmp.status === 'down') downs++;
       if (cmp.status === 'up') ups++;
       const flags = [];
-      const item = workout && workout.items.find((it) => it.ex === exId);
+      // The workout's own settings (saved with the session, also for a swapped variation), else the plan's.
+      const item = (session.cfg || []).find((it) => it.ex === exId) || (workout && workout.items.find((it) => it.ex === exId)) || null;
       const rmax = item ? item.reps[1] : null;
-      if (cmp.bigDrop && session.mode === 'normal') flags.push('Clearly below last time. Short sleep, a shift, or fatigue? If it happens again next session, take an easier week.');
+      const lastNormal = hist.filter((h) => (h.session.mode || 'normal') === 'normal');
+      const downTwice = session.mode === 'normal' && cmp.status === 'down' && lastNormal.length >= 2 && compare(lastNormal[0].sets, lastNormal[1].sets).status === 'down';
+      if (downTwice) { flags.push('Lower two sessions in a row on this exercise. If others drop too, take a deload week early.'); downTwiceCount++; }
+      else if (cmp.bigDrop && session.mode === 'normal') flags.push('Clearly below last time. Short sleep, a shift, or fatigue? If it happens again next session, take an easier week.');
       // stall: 3 most recent sessions (incl. today) without improvement
       const seq = [working, ...(hist.slice(0, 3).map((h) => h.sets))];
       if (seq.length >= 4 && session.mode === 'normal') {
@@ -276,12 +307,11 @@
     const sessionFlags = [];
     if (session.mode === 'normal') {
       const prevSession = finishedSessions().filter((s) => s.id !== session.id && s.startedAt < session.startedAt && s.mode === 'normal')[0];
-      if (prevSession && downs >= 2) {
-        const prevFb = sessionFeedbackShallow(prevSession, plan);
-        if (prevFb.downs >= 2) sessionFlags.push('Two sessions in a row below last time. The research rule: take a deload week early (half the sets, 3+ reps in reserve).');
-      }
+      const rule = 'The research rule: take a deload week early (half the sets, 3+ reps in reserve).';
+      if (prevSession && downs >= 2 && sessionFeedbackShallow(prevSession, plan).downs >= 2) sessionFlags.push('Two workouts in a row with 2+ exercises below last time. ' + rule);
+      else if (downTwiceCount >= 2) sessionFlags.push(`${downTwiceCount} exercises lower two sessions in a row. ` + rule);
     }
-    const planned = workout ? sum(workout.items.map((it) => it.sets)) : null;
+    const planned = session.cfg ? sum(session.cfg.map((it) => it.sets)) : (workout ? sum(workout.items.map((it) => it.sets)) : null);
     return { items, ups, downs, sessionFlags, setsDone: sets.filter(isWorking).length, planned };
   }
 
@@ -358,7 +388,7 @@
     }
     const ws = weeklySets();
     lines.push('');
-    lines.push('Hard sets per muscle this week (direct = 1, indirect = 0.5): ' + Object.entries(window.MUSCLES).map(([k, n]) => `${n} ${Math.round((ws[k] || 0) * 10) / 10}`).join(', '));
+    lines.push('Estimated working sets per muscle this week (direct = 1, indirect = 0.5; deload excluded): ' + Object.entries(window.MUSCLES).map(([k, n]) => `${n} ${Math.round((ws[k] || 0) * 10) / 10}`).join(', '));
     return lines.join('\n');
   }
 

@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
@@ -26,6 +26,9 @@
       return;
     }
     S.plan = DB.kvGet('plan', null);
+    if (S.plan) { try { S.plan = validatePlan(S.plan); } catch (e) { console.error(e); S.plan = null; } }
+    // Never-edited starter plan (updatedAt 1) → always use the newest starter version.
+    if (S.plan && S.plan.starter && S.plan.updatedAt <= 1 && JSON.stringify(S.plan.settings) !== JSON.stringify(validatePlan(clone(window.STARTER_PLAN)).settings)) S.plan = null;
     if (!S.plan) {
       S.plan = clone(window.STARTER_PLAN);
       S.plan.updatedAt = 1;
@@ -49,13 +52,15 @@
     registerSW();
   }
 
+  const BUILTIN_IDS = new Set(window.EXERCISES.map((e) => e.id));
+
+  // Custom exercises from a plan file (already cleaned by validatePlan). Built-ins can't be replaced.
   function registerCustomExercises() {
-    for (const ce of (S.plan && S.plan.customExercises) || []) {
-      if (!ce || !ce.id) continue;
-      const e = Object.assign({ muscles: {}, load: 'db', place: 'both' }, ce);
-      if (!/^https?:\/\//i.test(String(e.demo || ''))) e.demo = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(e.name + ' exercise form');
+    for (const e of (S.plan && S.plan.customExercises) || []) {
+      if (!e || !e.id || BUILTIN_IDS.has(e.id)) continue;
       if (!window.EXERCISE_BY_ID[e.id]) window.EXERCISES.push(e);
-      window.EXERCISE_BY_ID[e.id] = e;
+      else Object.assign(window.EXERCISE_BY_ID[e.id], e);
+      window.EXERCISE_BY_ID[e.id] = window.EXERCISES.find((x) => x.id === e.id);
     }
   }
 
@@ -75,15 +80,15 @@
   }
 
   async function saveSettings(patch) {
-    Object.assign(S.settings, patch, { updatedAt: Date.now() });
-    await DB.kvSet('settings', S.settings);
+    const next = Object.assign({}, S.settings, patch, { updatedAt: DB.stamp() });
+    await DB.kvSet('settings', next);
+    S.settings = next;
   }
 
   async function savePlan(plan) {
-    plan.updatedAt = Date.now();
-    S.plan = plan;
+    plan.updatedAt = DB.stamp();
     await DB.kvSet('plan', plan);
-    DB.markDirty();
+    S.plan = plan;
     registerCustomExercises();
     autoSync();
   }
@@ -133,7 +138,8 @@
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch (e) {
       const ta = document.createElement('textarea');
-      ta.value = text; document.body.appendChild(ta); ta.select();
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
       let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ }
       ta.remove(); return ok;
     }
@@ -214,7 +220,7 @@
     const weekCardio = DB.all('cardio').filter((c) => L.weekKey(c.date) === L.weekKey(Date.now()));
     const km = weekCardio.reduce((a, c) => a + (Number(c.km) || 0), 0);
     let h = `<div class="wrap">
-      <div class="row"><h1>Edzés</h1><span class="spacer"></span><span class="pill ${dl.due ? 'warn' : 'acc'}">Week ${Math.min(dl.weekNo, dl.every)} / ${dl.every}</span></div>`;
+      <div class="row"><h1>Edzés</h1><span class="spacer"></span><span class="pill ${dl.due ? 'warn' : 'acc'}" title="Training weeks since the last deload">Training week ${Math.min(dl.weekNo, dl.every)}/${dl.every}</span></div>`;
     if (S.updateReady) h += `<div class="card alert info row"><span>New version ready.</span><span class="spacer"></span><button class="small primary" data-act="reload">Update</button></div>`;
     if (S.active) {
       const w = workoutById(S.active.workoutId);
@@ -247,7 +253,7 @@
     h += `<div class="card"><div class="row"><b>This week</b><span class="spacer"></span><button class="small" data-act="cardio-new">+ Cardio</button></div>
       <div class="muted" style="margin-top:6px">${weekSessions.length} strength session${weekSessions.length === 1 ? '' : 's'} · ${weekCardio.length} cardio${km ? ` (${Math.round(km * 10) / 10} km)` : ''}</div>
       ${weekCardio.length ? '<div class="small muted" style="margin-top:4px">' + weekCardio.map((c) => esc(L.CARDIO_NAMES[c.kind] + (c.km ? ' ' + c.km + ' km' : ''))).join(' · ') + '</div>' : ''}
-      <details style="margin-top:8px"><summary class="muted small">Hard sets per muscle this week</summary>${muscleBars()}</details>
+      <details style="margin-top:8px"><summary class="muted small">Working sets per muscle this week</summary>${muscleBars()}</details>
     </div>`;
     h += `<div class="small muted" id="syncline">${esc(S.syncMsg)}</div>`;
     h += `</div>`;
@@ -256,12 +262,16 @@
 
   function muscleBars() {
     const ws = L.weeklySets();
-    const target = Number((S.plan.settings && S.plan.settings.weeklySetTarget) || 10);
-    const max = Math.max(target * 1.4, ...Object.values(ws));
+    const st = S.plan.settings || {};
+    const flat = Number(st.weeklySetTarget || 10);
+    const mt = st.muscleTargets; // per-muscle targets from the plan (research table); else one number for all
+    const tgt = (k) => (mt ? (mt[k] || 0) : flat);
+    const max = Math.max(flat * 1.4, ...Object.values(ws), ...Object.keys(window.MUSCLES).map((k) => tgt(k) * 1.2));
     return `<div class="bars" style="margin-top:8px">` + Object.entries(window.MUSCLES).map(([k, name]) => {
       const v = Math.round((ws[k] || 0) * 10) / 10;
-      return `<div class="b"><span>${esc(name)}</span><span class="track"><span class="fill ${v >= target ? 'ok' : ''}" style="width:${Math.min(100, (v / max) * 100)}%"></span><span class="mark" style="left:${(target / max) * 100}%"></span></span><span>${v}</span></div>`;
-    }).join('') + `<div class="small muted">Line = target ${target} sets. Direct sets count 1, indirect 0.5.</div></div>`;
+      const t = tgt(k);
+      return `<div class="b"><span class="${t ? '' : 'muted'}">${esc(name)}</span><span class="track"><span class="fill ${t && v >= t ? 'ok' : ''}" style="width:${Math.min(100, (v / max) * 100)}%;${t ? '' : 'opacity:.45'}"></span>${t ? `<span class="mark" style="left:${(t / max) * 100}%"></span>` : ''}</span><span>${v}${t ? '<span class="muted">/' + t + '</span>' : ''}</span></div>`;
+    }).join('') + `<div class="small muted">Estimate: direct sets count 1, indirect 0.5; warm-up, drop and deload sets not counted. Line = weekly target${mt ? ' from the research plan' : ''}; grey = no target set.</div></div>`;
   }
 
   // ---------------------------------------------------------------- START / ACTIVE WORKOUT
@@ -275,12 +285,11 @@
     const items = w.items.map((it, idx) => {
       const t = L.targetFor(it, S.plan, mode, sess.id);
       const rows = Array.from({ length: t.sets }, (_, i) => ({ n: i + 1, kg: t.kg, reps: t.reps[i], kind: 'normal', setId: null, rir: null }));
-      return { idx, ex: it.ex, group: it.group || null, tag: tags[idx], rest: Number(it.rest) || 90, rmin: it.reps[0], rmax: it.reps[1], note: it.note || '', hint: t.hint, lastText: t.lastText, rows, exNote: '' };
+      return { idx, ex: it.ex, group: it.group || null, tag: tags[idx], rest: Number(it.rest) || 90, rmin: it.reps[0], rmax: it.reps[1], plannedSets: Number(it.sets) || 3, progression: it.progression !== false, step: it.step, note: it.note || '', hint: t.hint, lastText: t.lastText, rows, exNote: '' };
     });
     S.active = { sessionId: sess.id, workoutId: w.id, workoutName: w.name, mode, startedAt: sess.startedAt, items };
     await DB.kvSet('active', S.active);
     S.homeMode = null;
-    unlockAudio();
     go('workout');
   }
 
@@ -326,7 +335,7 @@
       const done = !!r.setId;
       const noLbl = r.kind === 'warmup' ? 'WU' : r.kind === 'drop' ? 'DROP' : r.n;
       h += `<div class="setrow ${done ? 'done' : ''}" data-i="${it.idx}" data-r="${ri}">
-        <button class="no ${r.kind}" data-act="kind" title="Tap: normal / warm-up / drop">${noLbl}</button>
+        <button class="no ${esc(r.kind)}" data-act="kind" title="Tap to mark as warm-up or drop set">${noLbl}</button>
         <div class="stepper"><button data-act="kg-" aria-label="less weight">−</button><input inputmode="decimal" data-f="kg" value="${r.kg == null ? '' : L.fmtKg(r.kg)}" placeholder="kg"><button data-act="kg+" aria-label="more weight">+</button></div>
         <div class="stepper"><button data-act="reps-" aria-label="fewer">−</button><input inputmode="numeric" data-f="reps" value="${r.reps == null ? '' : r.reps}"><button data-act="reps+" aria-label="more">+</button></div>
         <button class="tick" data-act="tick" aria-label="done">${done ? '✓' : '○'}</button>
@@ -356,11 +365,12 @@
 
   function fmtRest(s) { s = Number(s) || 0; return s >= 60 ? (Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')) : s + ' s'; }
 
-  async function rowAction(act, i, r) {
+  async function rowAction(act, i, r, val) {
+    if (act === 'tick') unlockAudio(); // must run before any await (iPhone audio needs the live tap)
     const it = S.active.items[i];
     const row = it.rows[r];
     const ex = L.exInfo(it.ex);
-    const step = Number((S.plan.settings && S.plan.settings.loadStepKg) || 2.5);
+    const step = Number(it.step) || Number((S.plan.settings && S.plan.settings.loadStepKg) || 2.5);
     const repStep = ex.mode === 'time' ? 5 : 1;
     if (act === 'kg+' || act === 'kg-') {
       const cur = Number(row.kg) || 0;
@@ -373,7 +383,7 @@
       row.reps = v;
       await syncRowRecord(it, row);
     } else if (act === 'kind') {
-      row.kind = row.kind === 'normal' ? 'warmup' : row.kind === 'warmup' ? 'drop' : 'normal';
+      row.kind = ['normal', 'warmup', 'drop'].includes(val) ? val : 'normal';
       renumber(it);
       await syncRowRecord(it, row);
     } else if (act === 'tick') {
@@ -385,7 +395,6 @@
         if (row.reps == null || row.reps === '') row.reps = 0;
         const rec = await DB.put({ type: 'set', sessionId: S.active.sessionId, ex: it.ex, order: it.idx, n: row.n, kg: Number(row.kg), reps: Number(row.reps), kind: row.kind, rir: row.rir, at: Date.now() });
         row.setId = rec.id;
-        unlockAudio();
         if (S.settings.autoTimer && row.kind !== 'warmup') startTimer(restAfter(it));
       }
     } else if (act === 'rir') {
@@ -446,6 +455,7 @@
     const notes = {};
     a.items.forEach((it) => { if (it.exNote) notes[it.ex] = (notes[it.ex] ? notes[it.ex] + '; ' : '') + it.exNote; });
     sess.exNotes = notes;
+    sess.cfg = a.items.map((it) => ({ ex: it.ex, sets: it.plannedSets || it.rows.filter((r) => r.kind === 'normal').length, reps: [it.rmin, it.rmax], progression: it.progression !== false, step: it.step }));
     await DB.put(sess);
     S.active = null;
     await DB.kvSet('active', null);
@@ -473,13 +483,17 @@
   function unlockAudio() {
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      if (audioCtx.state !== 'running') { const p = audioCtx.resume(); if (p && p.catch) p.catch(() => {}); }
+      // A silent 1-sample buffer: iOS only really unlocks audio once something is played in a tap.
+      const b = audioCtx.createBuffer(1, 1, 22050), src = audioCtx.createBufferSource();
+      src.buffer = b; src.connect(audioCtx.destination); src.start(0);
     } catch (e) { /* ignore */ }
   }
 
   function beep() {
     if (!S.settings.timerSound || !audioCtx) return;
     try {
+      if (audioCtx.state !== 'running') { const p = audioCtx.resume(); if (p && p.catch) p.catch(() => {}); } // e.g. "interrupted" after a call
       const t0 = audioCtx.currentTime;
       [0, 0.25, 0.5].forEach((d) => {
         const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -554,18 +568,18 @@
     const dur = sess.endedAt ? Math.round((sess.endedAt - sess.startedAt) / 60000) : 0;
     const dl = L.deloadStatus(S.plan);
     let h = `<div class="wrap"><h1>Done: ${esc(sess.workoutName)}</h1>
-      <div class="muted">${fmtDate(sess.startedAt)} · ${dur} min · ${fb.setsDone}${fb.planned ? ' / ' + fb.planned : ''} sets${sess.mode !== 'normal' ? ' · ' + sess.mode : ''}</div>
+      <div class="muted">${fmtDate(sess.startedAt)} · ${dur} min · ${fb.setsDone}${fb.planned ? ' / ' + fb.planned : ''} sets${sess.mode !== 'normal' ? ' · ' + esc(sess.mode) : ''}</div>
       <div class="row wrapitems" style="margin-top:8px"><span class="pill good">↑ ${fb.ups} better</span><span class="pill bad">↓ ${fb.downs} lower</span><span class="pill">${fb.items.length} exercises</span></div>`;
     if (fb.sessionFlags.length) h += fb.sessionFlags.map((f) => `<div class="card alert">${esc(f)}</div>`).join('');
     if (dl.due) h += `<div class="card alert">Next week is a deload week (every ${dl.every}th week).</div>`;
     h += `<div class="card"><b>Exercise by exercise</b>` + fb.items.map((x) => `<div class="fbitem">
         <div class="row"><b style="flex:1">${esc(x.ex.name)}</b><span class="${x.cmp.status}">${x.cmp.status === 'up' ? '↑' : x.cmp.status === 'down' ? '↓' : x.cmp.status === 'same' ? '=' : '★'}</span></div>
         <div class="small ${x.cmp.status}">${esc(x.cmp.text)}${x.cmp.note ? ' · ' + esc(x.cmp.note) : ''}</div>
-        <div class="small muted">Today: ${x.working.map((s) => L.fmtSet(s, x.ex)).join(', ')}${x.drops ? ` + ${x.drops} drop set${x.drops > 1 ? 's' : ''}` : ''}</div>
+        <div class="small muted">Today: ${esc(x.working.map((s) => L.fmtSet(s, x.ex)).join(', '))}${x.drops ? ` + ${x.drops} drop set${x.drops > 1 ? 's' : ''}` : ''}</div>
         ${x.next ? `<div class="next">Next time: <b>${esc(L.fmtTarget(x.next.kg, x.next.reps.join('/'), x.ex))}</b> — ${esc(x.next.hint)}</div>` : ''}
         ${x.flags.map((f) => `<div class="flag">⚠ ${esc(f)}</div>`).join('')}
       </div>`).join('') + `</div>`;
-    h += `<div class="card"><b>Hard sets per muscle this week</b>${muscleBars()}</div>`;
+    h += `<div class="card"><b>Working sets per muscle this week</b>${muscleBars()}</div>`;
     h += `<div class="card"><label class="field"><span>Note for this workout (sleep, pain, how it felt)</span><textarea data-f="sessnote" data-id="${esc(sess.id)}">${esc(sess.note || '')}</textarea></label></div>`;
     h += `<div class="row" style="margin:10px 0"><button data-act="claude">Copy for Claude</button><span class="spacer"></span><button class="primary" data-act="nav" data-v="home">Done</button></div>`;
     h += `<div class="small muted" id="syncline">${esc(S.syncMsg)}</div></div>`;
@@ -586,7 +600,7 @@
       if (!ss.length) h += `<div class="card muted">No workouts yet. Finished workouts show up here.</div>`;
       else h += `<div class="card list">` + ss.map((s) => {
         const n = DB.all('set').filter((x) => x.sessionId === s.id && L.isWorking(x)).length;
-        return `<div class="li" data-act="open-session" data-v="${esc(s.id)}"><div style="flex:1"><b>${esc(s.workoutName)}</b><div class="small muted">${fmtDateY(s.startedAt)} · ${n} sets · ${Math.round((s.endedAt - s.startedAt) / 60000)} min${s.mode !== 'normal' ? ' · ' + s.mode : ''}</div></div><span class="muted">›</span></div>`;
+        return `<div class="li" data-act="open-session" data-v="${esc(s.id)}"><div style="flex:1"><b>${esc(s.workoutName)}</b><div class="small muted">${fmtDateY(s.startedAt)} · ${n} sets · ${Math.round((s.endedAt - s.startedAt) / 60000)} min${s.mode !== 'normal' ? ' · ' + esc(s.mode) : ''}</div></div><span class="muted">›</span></div>`;
       }).join('') + `</div>`;
     } else if (tab === 'exercises') {
       const counts = new Map();
@@ -605,7 +619,7 @@
       const cs = DB.all('cardio').sort((a, b) => b.date - a.date);
       h += `<button class="block" data-act="cardio-new">+ Add cardio</button>`;
       if (!cs.length) h += `<div class="card muted">No cardio logged yet.</div>`;
-      else h += `<div class="card list">` + cs.map((c) => `<div class="li" data-act="edit-cardio" data-v="${esc(c.id)}"><div style="flex:1"><b>${esc(L.CARDIO_NAMES[c.kind] || c.kind)}</b>${c.km ? ' · ' + c.km + ' km' : ''}${c.min ? ' · ' + c.min + ' min' : ''}<div class="small muted">${fmtDateY(c.date)}${c.note ? ' · ' + esc(c.note) : ''}</div></div><span class="muted">›</span></div>`).join('') + `</div>`;
+      else h += `<div class="card list">` + cs.map((c) => `<div class="li" data-act="edit-cardio" data-v="${esc(c.id)}"><div style="flex:1"><b>${esc(L.CARDIO_NAMES[c.kind] || c.kind)}</b>${esc((c.km ? ' · ' + c.km + ' km' : '') + (c.min ? ' · ' + c.min + ' min' : ''))}<div class="small muted">${fmtDateY(c.date)}${c.note ? ' · ' + esc(c.note) : ''}</div></div><span class="muted">›</span></div>`).join('') + `</div>`;
     }
     h += `</div>`;
     return h;
@@ -616,10 +630,10 @@
     if (!s || s.deleted) return viewHistory();
     const sets = L.setsOfSession(id);
     let h = `<div class="wrap"><button class="small ghost" data-act="nav" data-v="history">‹ History</button>
-      <h1>${esc(s.workoutName)}</h1><div class="muted">${fmtDateY(s.startedAt)} ${fmtTime(s.startedAt)} · ${s.endedAt ? Math.round((s.endedAt - s.startedAt) / 60000) + ' min' : 'not finished'}${s.mode !== 'normal' ? ' · ' + s.mode : ''}</div>`;
+      <h1>${esc(s.workoutName)}</h1><div class="muted">${fmtDateY(s.startedAt)} ${fmtTime(s.startedAt)} · ${s.endedAt ? Math.round((s.endedAt - s.startedAt) / 60000) + ' min' : 'not finished'}${s.mode !== 'normal' ? ' · ' + esc(s.mode) : ''}</div>`;
     if (s.note) h += `<div class="card small">${esc(s.note)}</div>`;
     h += `<div class="card"><table class="t"><tr><th>Exercise</th><th>Set</th><th>kg</th><th>Reps</th></tr>` +
-      sets.map((x) => `<tr data-act="edit-set" data-v="${esc(x.id)}"><td>${esc(L.exInfo(x.ex).name)}</td><td>${x.kind === 'normal' ? x.n : x.kind === 'warmup' ? 'WU' : 'drop'}</td><td>${L.fmtKg(x.kg)}</td><td>${x.reps}${L.exInfo(x.ex).mode === 'time' ? ' s' : ''}</td></tr>`).join('') +
+      sets.map((x) => `<tr data-act="edit-set" data-v="${esc(x.id)}"><td>${esc(L.exInfo(x.ex).name)}</td><td>${esc(x.kind === 'normal' ? x.n : x.kind === 'warmup' ? 'WU' : 'drop')}</td><td>${esc(L.fmtKg(x.kg))}</td><td>${esc(x.reps)}${L.exInfo(x.ex).mode === 'time' ? ' s' : ''}</td></tr>`).join('') +
       `</table><div class="small muted" style="margin-top:6px">Tap a set to correct it.</div></div>`;
     if (s.exNotes && Object.keys(s.exNotes).length) h += `<div class="card small">` + Object.entries(s.exNotes).map(([k, v]) => `<div><b>${esc(L.exInfo(k).name)}:</b> ${esc(v)}</div>`).join('') + `</div>`;
     h += `<div class="row"><button data-act="open-summary" data-v="${esc(id)}">Feedback</button><span class="spacer"></span><button class="danger small" data-act="del-session" data-v="${esc(id)}">Delete workout</button></div></div>`;
@@ -634,9 +648,9 @@
     if (hist.length >= 2) h += `<div class="card">${chart(hist, ex)}</div>`;
     let best = null;
     hist.forEach((x) => x.sets.forEach((s) => { const sc = score(s, ex); if (!best || sc > best.sc) best = { sc, s, d: x.date }; }));
-    if (best) h += `<div class="card small">Best set: <b>${L.fmtKg(best.s.kg)} kg × ${best.s.reps}</b> on ${fmtDateY(best.d)}</div>`;
+    if (best) h += `<div class="card small">Best set: <b>${esc(L.fmtSet(best.s, ex))}</b> on ${fmtDateY(best.d)}</div>`;
     h += `<div class="card"><table class="t"><tr><th>Date</th><th>Sets (kg×reps)</th></tr>` +
-      hist.slice().reverse().map((x) => `<tr><td>${fmtDate(x.date)}${x.session.mode !== 'normal' ? '<br><span class="small muted">' + x.session.mode + '</span>' : ''}</td><td>${x.sets.map((s) => L.fmtSet(s, ex)).join(', ')}</td></tr>`).join('') + `</table></div></div>`;
+      hist.slice().reverse().map((x) => `<tr><td>${fmtDate(x.date)}${x.session.mode !== 'normal' ? '<br><span class="small muted">' + esc(x.session.mode) + '</span>' : ''}</td><td>${esc(x.sets.map((s) => L.fmtSet(s, ex)).join(', '))}</td></tr>`).join('') + `</table></div></div>`;
     return h;
   }
 
@@ -644,12 +658,13 @@
   function score(s, ex) {
     const kg = Number(s.kg) || 0, reps = Number(s.reps) || 0;
     if (ex.mode === 'time') return reps;
-    if (ex.load === 'bw' && kg === 0) return reps;
+    if (ex.load === 'bw') return reps * 1000 + kg; // bodyweight: reps first, added kg breaks ties
     return kg * (1 + reps / 30);
   }
 
   function chart(hist, ex) {
-    const bwOnly = ex.mode === 'time' || (ex.load === 'bw' && hist.every((x) => x.sets.every((s) => !Number(s.kg))));
+    // Bodyweight exercises always chart total reps (one unit throughout; added kg is shown in the table).
+    const bwOnly = ex.mode === 'time' || ex.load === 'bw';
     const pts = hist.map((x) => ({ d: x.date, v: bwOnly ? x.sets.reduce((a, s) => a + (Number(s.reps) || 0), 0) : Math.max(...x.sets.map((s) => score(s, ex))) }));
     const W = 340, H = 160, P = 30;
     const vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs);
@@ -657,7 +672,7 @@
     const x = (i) => P + (i * (W - P - 10)) / Math.max(1, pts.length - 1);
     const y = (v) => H - 20 - ((v - lo) / span) * (H - 40);
     const line = pts.map((p, i) => `${x(i)},${y(p.v)}`).join(' ');
-    const label = bwOnly ? (ex.mode === 'time' ? 'Total seconds per session' : 'Total reps per session') : 'Best set, estimated 1-rep max (kg)';
+    const label = bwOnly ? (ex.mode === 'time' ? 'Total seconds per session' : 'Total reps per session (added kg: see table)') : 'Best set, estimated 1-rep max (kg)';
     return `<div class="small muted">${label}</div><svg class="chart" viewBox="0 0 ${W} ${H}">
       <line x1="${P}" y1="${H - 20}" x2="${W - 10}" y2="${H - 20}" stroke="#2b303b"/>
       <text x="0" y="${y(hi) + 4}" fill="#9aa3b2" font-size="11">${Math.round(hi)}</text>
@@ -717,10 +732,11 @@
         <details><summary class="small muted">Advanced</summary>
           <div class="grid2"><label class="field"><span>Branch</span><input data-f="sync" data-k="branch" value="${esc(c.branch || 'main')}"></label>
           <label class="field"><span>File</span><input data-f="sync" data-k="path" value="${esc(c.path || 'edzes-data.json')}"></label></div>
-          <label class="field"><span>API address</span><input data-f="sync" data-k="api" value="${esc(c.api || 'https://api.github.com')}"></label>
+          <label class="field"><span>API address (only https://api.github.com is accepted)</span><input data-f="sync" data-k="api" value="${esc(c.api || 'https://api.github.com')}"></label>
         </details>
         <div class="row" style="margin-top:8px"><button class="primary" data-act="sync-now">Sync now</button><button class="ghost small" data-act="sync-off">Turn off</button></div>
         <div class="small muted" id="syncline" style="margin-top:6px">${esc(S.syncMsg)}</div>
+        ${conflictsHtml()}
       </div>
 
       <h2>This device</h2>
@@ -729,6 +745,17 @@
         <div class="row wrapitems" style="margin-top:10px"><button data-act="check-update">Check for update</button><button class="danger" data-act="wipe">Delete all data on this device</button></div>
       </div>
     </div>`;
+  }
+
+  // Same record edited on two devices before they synced: the app keeps one version everywhere
+  // (the later edit) and lists the other here so nothing disappears silently.
+  function conflictsHtml() {
+    const log = DB.kvGet('conflictLog', []);
+    if (!log.length) return '';
+    const desc = (r) => r.type === 'set' ? `${L.exInfo(r.ex).name} ${L.fmtSet(r, L.exInfo(r.ex))}${r.deleted ? ' (deleted)' : ''}` : r.type === 'cardio' ? `${L.CARDIO_NAMES[r.kind] || r.kind} ${r.km || ''} km${r.deleted ? ' (deleted)' : ''}` : `${r.workoutName || 'Workout'}${r.deleted ? ' (deleted)' : ''}`;
+    return `<details style="margin-top:8px"><summary class="small">${log.length} sync conflict${log.length > 1 ? 's' : ''} (same item edited on two devices)</summary>
+      ${log.slice().reverse().slice(0, 20).map((c) => `<div class="small muted" style="margin:6px 0">${fmtDateY(c.at)}: kept <b>${esc(desc(c.kept))}</b>, replaced ${esc(desc(c.replaced))}</div>`).join('')}
+      <button class="small ghost" data-act="conflicts-clear">Clear list</button></details>`;
   }
 
   // ---------------------------------------------------------------- PLAN EDITOR
@@ -765,6 +792,7 @@
             <label class="field"><span>Rest (s)</span><input inputmode="numeric" data-f="it" data-w="${wi}" data-i="${ii}" data-k="rest" value="${esc(it.rest)}"></label>
             <label class="field"><span>Superset</span><select data-f="it" data-w="${wi}" data-i="${ii}" data-k="group"><option value="">none</option>${'abcdefgh'.split('').map((g) => `<option value="${g}" ${it.group === g ? 'selected' : ''}>${g.toUpperCase()}</option>`).join('')}</select></label>
             <label class="field"><span>Start kg</span><input inputmode="decimal" data-f="it" data-w="${wi}" data-i="${ii}" data-k="startKg" value="${esc(it.startKg == null ? '' : it.startKg)}"></label>
+            <label class="field"><span>kg step</span><input inputmode="decimal" data-f="it" data-w="${wi}" data-i="${ii}" data-k="step" value="${esc(it.step == null ? '' : it.step)}" placeholder="${esc(d.settings.loadStepKg)}"></label>
           </div>
           <label class="switch"><span class="small">Auto progression (double progression)</span><input type="checkbox" data-f="it" data-w="${wi}" data-i="${ii}" data-k="progression" ${it.progression !== false ? 'checked' : ''}></label>
           <label class="field"><span>Note</span><input data-f="it" data-w="${wi}" data-i="${ii}" data-k="note" value="${esc(it.note || '')}"></label>
@@ -778,23 +806,74 @@
     return h;
   }
 
+  // Checks a plan (from a file, sync or the editor) and rebuilds it from known fields only.
   function validatePlan(p) {
     if (!p || p.format !== 'edzes-plan' || !Array.isArray(p.workouts)) throw new Error('Not an Edzés plan file (format "edzes-plan").');
-    const custom = new Set((p.customExercises || []).map((c) => c.id));
-    p.settings = Object.assign({ loadStepKg: 2.5, deloadEveryWeeks: 6, rirTarget: '0–2', weeklySetTarget: 10 }, p.settings || {});
+    const ID = /^[a-z0-9-]{1,60}$/;
+    const txt = (v, max = 300) => (v == null ? '' : String(v).slice(0, max));
+    const n = (v, d, lo, hi) => { const x = Number(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) && x >= lo && x <= hi ? x : d; };
+    const customs = [];
+    for (const c of Array.isArray(p.customExercises) ? p.customExercises : []) {
+      if (!c || !ID.test(String(c.id || '')) || BUILTIN_IDS.has(c.id)) continue;
+      const muscles = {};
+      for (const [m, w] of Object.entries(c.muscles || {})) if (window.MUSCLES[m] && (w === 1 || w === 0.5)) muscles[m] = w;
+      const name = txt(c.name, 80) || c.id;
+      customs.push({
+        id: c.id, name, muscles,
+        load: ['db', 'bw', 'machine', 'cable', 'band', 'bb'].includes(c.load) ? c.load : 'db',
+        perSide: !!c.perSide, mode: c.mode === 'time' ? 'time' : undefined,
+        place: ['home', 'gym', 'both'].includes(c.place) ? c.place : 'both',
+        harder: Array.isArray(c.harder) ? c.harder.filter((h) => ID.test(String(h))) : [],
+        demo: /^https?:\/\//i.test(String(c.demo || '')) ? String(c.demo).slice(0, 400) : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' exercise form')
+      });
+    }
+    const known = (id) => window.EXERCISE_BY_ID[id] || customs.some((c) => c.id === id);
+    const st = p.settings || {};
+    const out = {
+      format: 'edzes-plan', version: 1,
+      id: txt(p.id, 80) || 'plan-' + Date.now().toString(36),
+      name: txt(p.name, 80) || 'My plan',
+      starter: !!p.starter,
+      updatedAt: n(p.updatedAt, 0, 0, 1e15),
+      warmup: txt(p.warmup, 500),
+      settings: {
+        loadStepKg: n(st.loadStepKg, 2.5, 0.25, 20),
+        deloadEveryWeeks: Math.round(n(st.deloadEveryWeeks, 6, 2, 20)),
+        rirTarget: txt(st.rirTarget, 20) || '0–2',
+        weeklySetTarget: Math.round(n(st.weeklySetTarget, 10, 1, 40)),
+        muscleTargets: (() => {
+          if (!st.muscleTargets || typeof st.muscleTargets !== 'object') return undefined;
+          const o = {};
+          for (const [m, v] of Object.entries(st.muscleTargets)) if (window.MUSCLES[m] && Number(v) > 0 && Number(v) <= 40) o[m] = Number(v);
+          return Object.keys(o).length ? o : undefined;
+        })()
+      },
+      customExercises: customs,
+      workouts: []
+    };
+    if (!p.workouts.length) throw new Error('The plan has no workouts.');
     p.workouts.forEach((w, wi) => {
-      if (!w.id) w.id = 'w' + (wi + 1);
-      if (!w.name) w.name = 'Workout ' + (wi + 1);
-      if (!Array.isArray(w.items)) throw new Error(`Workout "${w.name}" has no items.`);
-      w.items.forEach((it) => {
-        if (!window.EXERCISE_BY_ID[it.ex] && !custom.has(it.ex)) throw new Error(`Unknown exercise id "${it.ex}" in "${w.name}". Add it under customExercises.`);
-        it.sets = Number(it.sets) || 3;
-        if (!Array.isArray(it.reps) || it.reps.length !== 2) it.reps = [8, 12];
-        it.reps = it.reps.map(Number);
-        it.rest = Number(it.rest) || 90;
+      if (!w || !Array.isArray(w.items)) throw new Error(`Workout ${wi + 1} has no exercises.`);
+      const name = txt(w.name, 80) || 'Workout ' + (wi + 1);
+      out.workouts.push({
+        id: ID.test(String(w.id || '')) ? w.id : 'w' + (wi + 1), name,
+        items: w.items.map((it) => {
+          if (!it || !known(it.ex)) throw new Error(`Unknown exercise id "${txt(it && it.ex, 60)}" in "${name}". Add it under customExercises.`);
+          const rmin = Math.round(n(Array.isArray(it.reps) ? it.reps[0] : null, 8, 1, 300));
+          const rmax = Math.max(rmin, Math.round(n(Array.isArray(it.reps) ? it.reps[1] : null, Math.max(rmin, 12), 1, 300)));
+          const item = {
+            ex: it.ex, group: /^[a-h]$/.test(String(it.group || '')) ? it.group : null,
+            sets: Math.round(n(it.sets, 3, 1, 10)), reps: [rmin, rmax], rest: Math.round(n(it.rest, 90, 0, 600)),
+            progression: it.progression !== false, note: txt(it.note, 300)
+          };
+          if (it.startKg !== '' && it.startKg != null && Number.isFinite(Number(String(it.startKg).replace(',', '.')))) item.startKg = n(it.startKg, 0, 0, 500);
+          if (it.step !== '' && it.step != null && Number.isFinite(Number(String(it.step).replace(',', '.')))) item.step = n(it.step, undefined, 0.25, 20);
+          if (item.step === undefined) delete item.step;
+          return item;
+        })
       });
     });
-    return p;
+    return out;
   }
 
   // ---------------------------------------------------------------- CARDIO SHEET
@@ -844,9 +923,19 @@
       switch (act) {
         case 'nav': if (v === 'history') S.histTab = S.histTab || 'workouts'; go(v); break;
         case 'mode': S.homeMode = v; render(); break;
-        case 'start': await startWorkout(v); break;
+        case 'start': unlockAudio(); await startWorkout(v); break;
         case 'reload': location.reload(); break;
-        case 'kg+': case 'kg-': case 'reps+': case 'reps-': case 'kind': case 'tick':
+        case 'kind': {
+          const i = Number(rowEl.dataset.i), r = Number(rowEl.dataset.r), row = S.active.items[i].rows[r];
+          openSheet(`<h2 style="margin-top:0">Set type</h2><div class="col">${[['normal', 'Normal (working set)'], ['warmup', 'Warm-up (not counted)'], ['drop', 'Drop set (not counted for progression)']].map(([k, n]) => `<button class="block ${row.kind === k ? 'primary' : ''}" data-act="kind-set" data-i="${i}" data-r="${r}" data-v="${k}">${n}</button>`).join('')}</div><div class="row" style="margin-top:10px"><span class="spacer"></span><button data-act="sheet-close">Cancel</button></div>`);
+          break;
+        }
+        case 'kind-set': {
+          closeSheet();
+          await rowAction('kind', Number(b.dataset.i), Number(b.dataset.r), v);
+          break;
+        }
+        case 'kg+': case 'kg-': case 'reps+': case 'reps-': case 'tick':
           if (rowEl) await rowAction(act, Number(rowEl.dataset.i), Number(rowEl.dataset.r));
           break;
         case 'rir': {
@@ -856,31 +945,42 @@
         case 'addset': case 'adddrop': {
           const it = S.active.items[Number(b.closest('[data-i]').dataset.i)];
           const last = it.rows[it.rows.length - 1] || { kg: 0, reps: it.rmin };
-          const step = Number(S.plan.settings.loadStepKg) || 2.5;
+          const step = Number(it.step) || Number(S.plan.settings.loadStepKg) || 2.5;
           if (act === 'addset') it.rows.push({ n: 0, kg: last.kg, reps: last.reps, kind: 'normal', setId: null, rir: null });
           else it.rows.push({ n: 0, kg: Math.max(0, Math.round(((Number(last.kg) || 0) * 0.75) / step) * step), reps: last.reps, kind: 'drop', setId: null, rir: null });
           renumber(it); await saveActive(); rerenderCard(it.idx); break;
         }
         case 'exnote': {
           const it = S.active.items[Number(b.closest('[data-i]').dataset.i)];
-          const t = prompt('Note for ' + L.exInfo(it.ex).name + ' (e.g. knee 3/10, slow eccentrics, partials at the end):', it.exNote || '');
-          if (t !== null) { it.exNote = t.trim(); await saveActive(); rerenderCard(it.idx); }
+          openSheet(`<h2 style="margin-top:0">Note: ${esc(L.exInfo(it.ex).name)}</h2><label class="field"><span>e.g. knee 3/10, slow eccentrics, grip gave out</span><textarea id="n-text">${esc(it.exNote || '')}</textarea></label><div class="row" style="margin-top:10px"><span class="spacer"></span><button data-act="sheet-close">Cancel</button><button class="primary" data-act="exnote-save" data-i="${it.idx}">Save</button></div>`);
+          const ta = $('#n-text'); if (ta) ta.focus();
           break;
+        }
+        case 'exnote-save': {
+          const it = S.active.items[Number(b.dataset.i)];
+          it.exNote = $('#n-text').value.trim().slice(0, 500); closeSheet(); await saveActive(); rerenderCard(it.idx); break;
         }
         case 'swap': {
           const it = S.active.items[Number(b.closest('[data-i]').dataset.i)];
           const ex = L.exInfo(it.ex);
-          const opts = [ex.id, ...(ex.harder || [])];
-          const choice = prompt('Switch this exercise for today:\n' + opts.map((o, k) => `${k + 1}. ${L.exInfo(o).name}`).join('\n') + '\n\nType a number:', '2');
-          const k = Number(choice) - 1;
-          if (opts[k] && opts[k] !== it.ex) {
-            if (it.rows.some((r) => r.setId)) { alert('Untick the sets of this exercise first.'); break; }
-            it.ex = opts[k];
-            const t = L.targetFor({ ex: it.ex, sets: it.rows.length, reps: [it.rmin, it.rmax], progression: true }, S.plan, S.active.mode, S.active.sessionId);
-            it.hint = t.hint; it.lastText = t.lastText;
-            it.rows.forEach((r, i2) => { r.kg = t.kg; r.reps = t.reps[i2] || t.reps[0]; });
-            await saveActive(); rerenderCard(it.idx);
-          }
+          if (it.rows.some((r) => r.setId)) { alert('Untick the sets of this exercise first.'); break; }
+          const base = it.origEx || it.ex;
+          const bex = L.exInfo(base);
+          const opts = [base, ...(bex.harder || [])];
+          (ex.harder || []).forEach((h) => { if (!opts.includes(h)) opts.push(h); });
+          openSheet(`<h2 style="margin-top:0">Variation for today</h2><div class="col">${opts.map((o) => `<button class="block ${o === it.ex ? 'primary' : ''}" data-act="swap-to" data-i="${it.idx}" data-v="${esc(o)}">${esc(L.exInfo(o).name)}${o === base ? ' (planned)' : ''}</button>`).join('')}</div><div class="small muted" style="margin-top:8px">It gets its own history and next target.</div><div class="row" style="margin-top:10px"><span class="spacer"></span><button data-act="sheet-close">Cancel</button></div>`);
+          break;
+        }
+        case 'swap-to': {
+          closeSheet();
+          const it = S.active.items[Number(b.dataset.i)];
+          if (!window.EXERCISE_BY_ID[v] || v === it.ex) break;
+          if (!it.origEx) it.origEx = it.ex;
+          it.ex = v;
+          const t = L.targetFor({ ex: it.ex, sets: it.plannedSets || it.rows.length, reps: [it.rmin, it.rmax], progression: it.progression !== false, step: it.step }, S.plan, S.active.mode, S.active.sessionId);
+          it.hint = t.hint; it.lastText = t.lastText;
+          it.rows.forEach((r, i2) => { r.kg = t.kg; r.reps = t.reps[i2] || t.reps[0]; });
+          await saveActive(); rerenderCard(it.idx);
           break;
         }
         case 'finish': await finishWorkout(); break;
@@ -914,8 +1014,9 @@
         case 'cardio-save': {
           const rec = v ? DB.get(v) : { type: 'cardio' };
           rec.kind = S.cardioKind || 'easy';
-          rec.km = $('#c-km').value ? Number(String($('#c-km').value).replace(',', '.')) : '';
-          rec.min = $('#c-min').value ? Number($('#c-min').value) : '';
+          const kmN = Number(String($('#c-km').value).replace(',', '.')), minN = Number(String($('#c-min').value).replace(',', '.'));
+          rec.km = $('#c-km').value && Number.isFinite(kmN) && kmN >= 0 ? kmN : '';
+          rec.min = $('#c-min').value && Number.isFinite(minN) && minN >= 0 ? minN : '';
           const dv = $('#c-date').value;
           const keepTime = rec.date ? new Date(rec.date) : new Date();
           if (dv) { const [y, mo, da] = dv.split('-').map(Number); rec.date = new Date(y, mo - 1, da, keepTime.getHours(), keepTime.getMinutes()).getTime(); } else rec.date = Date.now();
@@ -924,6 +1025,7 @@
         }
         case 'cardio-del': if (confirm('Delete this cardio entry?')) { await DB.remove(v); closeSheet(); autoSync(); render(); } break;
         case 'sheet-close': closeSheet(); break;
+        case 'conflicts-clear': await DB.kvSet('conflictLog', []); render(); break;
         case 'backup': {
           const ok = await download(`edzes-backup-${stamp()}.json`, JSON.stringify(DB.snapshot(), null, 1), 'application/json');
           if (ok) { await DB.kvSet('lastBackup', Date.now()); toast('Backup saved'); if (S.view !== 'workout') render(); }
@@ -1036,6 +1138,7 @@
         else if (k === 'rmax') it.reps[1] = Number(el.value) || it.reps[1];
         else if (k === 'sets' || k === 'rest') it[k] = Number(el.value) || it[k];
         else if (k === 'startKg') it.startKg = el.value === '' ? null : Number(String(el.value).replace(',', '.'));
+        else if (k === 'step') { const x = Number(String(el.value).replace(',', '.')); if (el.value === '' || !(x > 0)) delete it.step; else it.step = x; }
         else if (k === 'progression') it.progression = el.checked;
         else if (k === 'group') it.group = el.value || null;
         else it[k] = el.value;
@@ -1071,4 +1174,5 @@
 
   window.addEventListener('DOMContentLoaded', boot);
   window.__edzes = { S, render };
+  window.validatePlan = validatePlan;
 })();

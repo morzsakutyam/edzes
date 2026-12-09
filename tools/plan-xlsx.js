@@ -59,10 +59,11 @@ async function exportXlsx(plan, out) {
     'Rest (s) = seconds of rest after that exercise. Keep it short (about 30 s) for the first exercise of a superset.',
     'Auto progression = yes: when every set reaches the top of the rep range, the app adds one load step (2.5 kg). no: it repeats last time.',
     'Start kg is optional. Leave empty and simply enter your weight the first time; after that the app calculates.',
+    'kg step is optional: the weight added when you top out (default 2.5 kg). Use e.g. 1 for small isolation moves if your dumbbells allow it.',
     '',
     'When done: save the file and give it back to Claude (or run: node tools/plan-xlsx.js import your-file.xlsx) → a plan file you import in the app (Settings → Import plan file).',
     '',
-    'Rules from the research the app applies: ~10 hard sets per muscle per week; sets end 0–2 reps short of failure; double progression;',
+    'Rules from the research the app applies: weekly sets per muscle as in the longevity doc table (most big muscles ~10); sets end 0–2 reps short of failure; double progression;',
     'every 6th week a deload (half the sets, 3+ reps in reserve); after a night shift or short sleep a "Light day" (half the sets, 2 in reserve).',
     'Weekly set counts per muscle are on the "Weekly sets" sheet (direct sets count 1, indirect 0.5, as in the longevity doc).'
   ].forEach((t, i) => { const r = how.addRow([t]); if (i === 0) r.font = { bold: true, size: 14 }; r.alignment = { wrapText: true }; });
@@ -81,6 +82,7 @@ async function exportXlsx(plan, out) {
     { header: 'Rest (s)', key: 'rest', width: 9 },
     { header: 'Auto progression', key: 'prog', width: 11 },
     { header: 'Start kg (optional)', key: 'startKg', width: 11 },
+    { header: 'kg step (optional)', key: 'step', width: 10 },
     { header: 'Load', key: 'load', width: 20 },
     { header: 'Muscles (direct)', key: 'm1', width: 24 },
     { header: 'Muscles (indirect, ½)', key: 'm2', width: 24 },
@@ -96,15 +98,15 @@ async function exportXlsx(plan, out) {
       const row = ws.addRow({
         workout: w.name, order: i + 1, group: it.group ? it.group.toUpperCase() : '', name: ex.name, ex: it.ex,
         sets: it.sets, rmin: it.reps[0], rmax: it.reps[1], rest: it.rest, prog: it.progression === false ? 'no' : 'yes',
-        startKg: it.startKg == null ? '' : it.startKg, load: LOAD_NAMES[ex.load] || ex.load, m1: musclesText(ex, 1), m2: musclesText(ex, 0.5),
+        startKg: it.startKg == null ? '' : it.startKg, step: it.step == null ? '' : it.step, load: LOAD_NAMES[ex.load] || ex.load, m1: musclesText(ex, 1), m2: musclesText(ex, 0.5),
         demo: ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', note: it.note || '', src: SOURCES[w.id + ':' + it.ex] || ''
       });
-      ['group', 'ex', 'sets', 'rmin', 'rmax', 'rest', 'prog', 'startKg', 'note'].forEach((k) => { row.getCell(k).fill = editFill; });
+      ['group', 'ex', 'sets', 'rmin', 'rmax', 'rest', 'prog', 'startKg', 'step', 'note'].forEach((k) => { row.getCell(k).fill = editFill; });
       row.getCell('demo').font = { color: { argb: 'FF1565C0' }, underline: true };
       row.alignment = { vertical: 'top', wrapText: true };
     });
   }
-  ws.autoFilter = { from: 'A1', to: 'Q1' };
+  ws.autoFilter = { from: 'A1', to: 'R1' };
   ws.getColumn('prog').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: ['"yes,no"'] }; });
   ws.getColumn('ex').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: [`'Exercise library'!$A$2:$A$${EXERCISES.length + 1}`], showErrorMessage: true, errorTitle: 'Unknown exercise', error: 'Pick an ID from the Exercise library sheet.' }; });
 
@@ -119,8 +121,10 @@ async function exportXlsx(plan, out) {
   }
   for (const [k, name] of Object.entries(MUSCLES)) {
     const t = tot[k] || { d: 0, i: 0 };
-    const r = wk.addRow([name, t.d, t.i, t.d + t.i / 2, (plan.settings && plan.settings.weeklySetTarget) || 10]);
-    if (t.d + t.i / 2 < 8) r.getCell(4).font = { color: { argb: 'FFC62828' }, bold: true };
+    const mt = plan.settings && plan.settings.muscleTargets;
+    const target = mt ? (mt[k] || '') : ((plan.settings && plan.settings.weeklySetTarget) || 10);
+    const r = wk.addRow([name, t.d, t.i, t.d + t.i / 2, target]);
+    if (target && t.d + t.i / 2 < target * 0.8) r.getCell(4).font = { color: { argb: 'FFC62828' }, bold: true };
   }
   wk.addRow([]);
   wk.addRow(['Per week = one round of all workouts. Calculated from this starter plan when the file was made; it does not update when you edit the Plan sheet.']);
@@ -157,11 +161,13 @@ async function importXlsx(file, out) {
     let w = workouts.find((x) => x.name === String(wname).trim());
     if (!w) { w = { id: String.fromCharCode(65 + workouts.length), name: String(wname).trim(), items: [], _o: [] }; workouts.push(w); }
     const sk = val(row, 'Start kg (optional)');
+    const st = hdr['kg step (optional)'] ? val(row, 'kg step (optional)') : '';
     w.items.push({
       ex: String(exId).trim(), group: val(row, 'Superset') ? String(val(row, 'Superset')).trim().toLowerCase() : undefined,
       sets: Number(val(row, 'Sets')) || 3, reps: [Number(val(row, 'Reps min')) || 8, Number(val(row, 'Reps max')) || 12],
       rest: Number(val(row, 'Rest (s)')) || 90, progression: String(val(row, 'Auto progression') || 'yes').toLowerCase().startsWith('y'),
-      startKg: sk === '' || sk == null ? undefined : Number(sk), note: val(row, 'Note / cue') ? String(val(row, 'Note / cue')) : ''
+      startKg: sk === '' || sk == null ? undefined : Number(sk),
+      step: st === '' || st == null || !(Number(st) > 0) ? undefined : Number(st), note: val(row, 'Note / cue') ? String(val(row, 'Note / cue')) : ''
     });
     w._o.push(Number(val(row, 'Order')) || w._o.length + 1);
   });

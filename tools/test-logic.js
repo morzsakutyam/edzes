@@ -119,6 +119,63 @@ const s3 = session(1, 'C', [['db-row', 20, 5], ['bulgarian-split-squat', 20, 5]]
 fb = L.sessionFeedback(s3, plan);
 check('two sessions in a row below last time → early deload advice', fb.sessionFlags.some((f) => /deload/.test(f)), fb.sessionFlags);
 
+console.log('Audit fixes (v1.1)');
+reset();
+session(10, 'A', [['pull-up', 20, 5], ['pull-up', 20, 5], ['pull-up', 20, 4]]);
+session(3, 'A', [['pull-up', 20, 5], ['pull-up', 20, 4], ['pull-up', 20, 4]]);
+t = L.targetFor(item('pull-up', 3, 6, 12), plan, 'normal');
+check('weighted pull-up below range twice → added kg one step lower (+17.5)', t.kg === 17.5 && t.reps[0] === 6, t);
+reset();
+session(10, 'A', [['pull-up', 2.5, 4], ['pull-up', 2.5, 4]]);
+session(3, 'A', [['pull-up', 2.5, 4], ['pull-up', 2.5, 3]]);
+t = L.targetFor(item('pull-up', 2, 6, 12), plan, 'normal');
+check('…never below bodyweight (+2.5 → bodyweight)', t.kg === 0, t);
+reset();
+session(10, 'A', [['pull-up', 0, 4], ['pull-up', 0, 4]]);
+session(3, 'A', [['pull-up', 0, 4], ['pull-up', 0, 3]]);
+t = L.targetFor(item('pull-up', 2, 6, 12), plan, 'normal');
+check('unweighted and below range twice → suggests an easier version', t.kg === 0 && /easier/.test(t.hint), t);
+
+const up = L.compare([{ kg: 22.5, reps: 8 }, { kg: 22.5, reps: 8 }, { kg: 22.5, reps: 8 }], [{ kg: 20, reps: 10 }, { kg: 20, reps: 10 }, { kg: 20, reps: 10 }]);
+check('20×10 → 22.5×8 is "heavier" and NOT a big drop (planned rep reset)', up.status === 'up' && !up.bigDrop, up);
+const crash = L.compare([{ kg: 22.5, reps: 1 }], [{ kg: 20, reps: 10 }]);
+check('heavier but far weaker (22.5×1 vs 20×10) → big drop flagged', crash.bigDrop === true, crash);
+const lighter = L.compare([{ kg: 15, reps: 6 }], [{ kg: 20, reps: 10 }]);
+check('lighter and far weaker → big drop flagged', lighter.status === 'down' && lighter.bigDrop === true, lighter);
+const fewer = L.compare([{ kg: 20, reps: 11 }, { kg: 20, reps: 11 }], [{ kg: 20, reps: 10 }, { kg: 20, reps: 10 }, { kg: 20, reps: 10 }]);
+check('fewer sets is never reported as "better"', fewer.status === 'same' && /Fewer sets/.test(fewer.text), fewer);
+const backoff = L.compare([{ kg: 25, reps: 8 }, { kg: 20, reps: 10 }], [{ kg: 25, reps: 8 }, { kg: 25, reps: 8 }]);
+check('back-off set at a lighter weight does not count as a main set', backoff.status === 'same' && /1 main set/.test(backoff.text), backoff);
+
+reset();
+session(3, 'A', [['db-row', 20, 10], ['db-row', 20, 10], ['db-row', 20, 10]]);
+t = L.targetFor(item('db-row', 4, 8, 12, { progression: false }), plan, 'light');
+check('light day with progression off → half the sets, 2 reps fewer', t.sets === 2 && t.reps.join() === '8,8' && /Light day/.test(t.hint), t);
+reset();
+t = L.targetFor(item('db-row', 3, 8, 12), plan, 'light');
+check('first-ever session on a light day → light-day effort in the hint', /2\+ reps before failure/.test(t.hint), t);
+t = L.targetFor(item('db-row', 3, 8, 12), plan, 'deload');
+check('first-ever session on a deload day → deload effort in the hint', /3\+ reps before failure/.test(t.hint), t);
+
+reset();
+const swapped = session(0, 'A', [['archer-pull-up', 0, 6], ['archer-pull-up', 0, 6]]);
+swapped.cfg = [{ ex: 'archer-pull-up', sets: 2, reps: [5, 10], progression: true }];
+fb = L.sessionFeedback(swapped, plan);
+const sw = fb.items.find((x) => x.ex.id === 'archer-pull-up');
+check('swapped variation still gets a next target (from the saved workout settings)', sw && sw.next && sw.next.reps.join() === '7,7', sw && sw.next);
+
+reset();
+session(0, 'A', [['bulgarian-split-squat', 20, 10]], 'deload');
+session(0, 'A', [['bulgarian-split-squat', 20, 10]], 'light');
+check('deload sets are not counted as weekly working sets; light ones are', L.weeklySets().quads === 1, L.weeklySets());
+
+reset();
+session(14, 'A', [['db-row', 20, 12], ['db-row', 20, 12]]);
+session(7, 'A', [['db-row', 20, 11], ['db-row', 20, 11]]);
+const d2 = session(0, 'A', [['db-row', 20, 10], ['db-row', 20, 10]]);
+fb = L.sessionFeedback(d2, plan);
+check('one exercise lower two sessions in a row → warning on that exercise', fb.items[0].flags.some((f) => /two sessions in a row/.test(f)), fb.items[0].flags);
+
 console.log('Weekly sets, deload timing, rotation');
 reset();
 const today = new Date(); const dow = (today.getDay() + 6) % 7; // days since Monday

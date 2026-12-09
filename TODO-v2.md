@@ -11,3 +11,7 @@
 - **Sync file per year** once the data file grows past a few MB (several years away).
 - **Web push rest alarm** while the phone is locked (needs a small server to send the push; not free-and-serverless).
 - **Hungarian UI** option.
+
+## From the ChatGPT audit (not needed now)
+- Sync file size: GitHub's contents API stops at 100 MB. At ~150 bytes per set that is many decades of logging, but a file per year (already listed above) would remove the limit.
+- Full operation-log / per-field conflict merge instead of "one version wins + conflict list" (only matters if the same set is edited on two devices before either syncs).

@@ -26,14 +26,17 @@ Data lives inside the home-screen app. Safari and the home-screen app don't shar
 
 | Rule | Where it comes from |
 |---|---|
-| **Double progression:** keep the weight until every planned set reaches the top of the rep range, then +2.5 kg and start again at the bottom. Otherwise aim for +1 rep per set. Can be turned off per exercise. | Muscle-gain doc, "double progression" |
+| **Double progression:** keep the weight until every planned set reaches the top of the rep range (all at the same, heaviest weight), then add one load step (2.5 kg, or the exercise's own "kg step") and start again at the bottom. Otherwise aim for +1 rep per set (timed: +5 s). Can be turned off per exercise. Lighter back-off sets don't count — log them as drop sets. | Muscle-gain doc, "double progression" |
 | **Bodyweight exercises:** at the top of the range, add +2.5 kg or move to the harder version (e.g. pull-up → archer pull-up → one-arm negatives). | Muscle-gain doc |
-| **Below the range twice in a row** at the same weight → one step lighter. | Practical rule |
-| **≥20% fewer reps than last time** → warning (sleep, shift, fatigue?). **Two sessions in a row lower** → "take a deload week early". | Muscle-gain doc, warning signs |
+| **Below the range twice in a row** at the same weight → one step lighter. Weighted bodyweight exercises lose the step from the *added* kg (never below bodyweight); unweighted → suggestion to use an easier version. | Practical rule |
+| **Big drop warning:** same weight and ≥20% fewer reps, or weight changed and the best set's estimated strength is ≥10% lower. (Fewer reps right after a weight increase is the plan, not a drop.) | Muscle-gain doc, warning signs |
+| **Fewer sets than last time** is shown as "fewer sets", never as "better". | Practical rule |
+| **Early deload advice:** two workouts in a row with 2+ exercises lower, or 2+ exercises each lower two sessions in a row. One exercise lower twice gets its own warning. | Muscle-gain doc, warning signs |
 | **No progress in 3 sessions** → try a harder variation, a different rep range, or check recovery. | Practical rule |
-| **Deload every 6th week:** half the sets, same weight, 3+ reps in reserve. | Longevity doc + Edzésterv rule |
-| **Light day:** half the sets, 2 reps in reserve, never used as the base for the next target. | Summary, sleep and on-call rules |
-| **Hard sets per muscle per week:** direct sets count 1, indirect 0.5; target line at 10. Warm-ups and drop sets don't count. | ACSM 2026 / Pelland, as in the longevity doc |
+| **Deload every 6th training week** (weeks you actually trained; time off doesn't count): half the sets, same weight, 3+ reps in reserve. | Longevity doc + Edzésterv rule |
+| **Light day:** half the sets, 2 reps in reserve, never used as the base for the next target. Applies even with progression off and on a first-ever session. | Summary, sleep and on-call rules |
+| **Working sets per muscle per week (estimate):** direct sets count 1, indirect 0.5; warm-ups, drop sets and deload sessions don't count. Target lines per muscle come from the longevity doc's table (quads/lats/chest/side delts/glutes 10, hamstrings 7, traps/biceps/triceps 6, calves 4 + running). The weights are rough heuristics, not physiology. | ACSM 2026 / Pelland, as in the longevity doc |
+| **Variation for today** (⇄): the swapped exercise keeps the planned sets and rep range and gets its own history and next target. | — |
 
 Kilos: dumbbells = kg **per hand**; bodyweight exercises = **added** kg (0 = bodyweight). "per side" exercises are counted per arm or leg.
 
@@ -90,7 +93,7 @@ Keeps the phone and the PC browser in step automatically through one file in a *
 
 From then on the app syncs on open, after every workout and cardio entry, and when the connection comes back. Without signal it simply logs and syncs later.
 
-**Why it cannot desynchronise:** every set has its own id and is never overwritten by an older copy; deletes are kept as "deleted" markers. A sync = download, merge (union by id, newer edit wins), upload. If two devices upload at the same moment GitHub refuses the second one, which then downloads, merges and tries again. Tested: two devices logging offline, then syncing in any order, end up identical with no duplicates.
+**How sync keeps data safe:** every set has its own id; deletes are kept as "deleted" markers. A sync = download, merge, upload; if you log something while a sync is running, it runs again before saying "synced". If two devices upload at the same moment GitHub refuses the second one, which then downloads, merges and tries again. An edit made after a device has seen the other's data always wins, even if the two clocks disagree. If the *same* set was changed on both devices before either synced, both devices keep the same version and the other one is listed under Settings → Sync → "sync conflicts", so nothing disappears silently. Backups and synced files are checked field by field before anything is stored. The token is only ever sent to api.github.com. Tested with `node tools/test-sync.js` (simulated phone + PC + GitHub: offline logging, same-time edits, a 45-minute clock difference, logging during an upload, simultaneous uploads, failed saves, malicious backup files).
 
 The token is stored only on that device, never in backup files or in the synced file. **Turn off** in Settings removes it.
 
@@ -115,7 +118,7 @@ No build step: plain HTML, CSS and JavaScript.
 
 ```
 node tools/dev-server.js 8790        # serves the app on http://localhost:8790 (this PC only) + a fake GitHub API for sync tests
-node tools/test-logic.js             # automated checks of the training rules
+node tools/test-logic.js && node tools/test-sync.js   # automated checks: training rules, storage, sync
 cd tools && npm install              # only needed for the Excel scripts
 node tools/plan-xlsx.js export       # plan → plan/starter-plan.xlsx
 node tools/plan-xlsx.js import x.xlsx out.json
