@@ -62,7 +62,7 @@ async function exportXlsx(plan, out) {
     'Auto progression = yes: when every set reaches the top of the rep range, the app adds one load step (2.5 kg). no: it repeats last time.',
     'Start kg is optional. Leave empty and simply enter your weight the first time; after that the app calculates.',
     'kg step is optional. Empty = automatic: +1 kg while the weight is under 15 kg, +2.5 kg from 15 kg (settings in the app). Type a number to fix it for one exercise.',
-    'In rotation = yes: the workout is part of the A → B → C turn the app suggests. no: an extra workout you pick yourself (X, ATG). One value per workout.',
+    'In rotation: kept for older files. The Rotations sheet decides the turns (2–5 workouts); a workout not in the chosen turn is an extra workout you pick yourself (X, ATG).',
     '',
     'When done: save the file and give it back to Claude (or run: node tools/plan-xlsx.js import your-file.xlsx) → a plan file you import in the app (Settings → Import plan file).',
     '',
@@ -121,16 +121,30 @@ async function exportXlsx(plan, out) {
   ws.getColumn('ex').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: [`'Exercise library'!$A$2:$A$${EXERCISES.length + 1}`], showErrorMessage: true, errorTitle: 'Unknown exercise', error: 'Pick an ID from the Exercise library sheet.' }; });
 
   // ---- Weekly sets
+  // ---- Rotations (turns)
+  const ro = wb.addWorksheet('Rotations');
+  ro.columns = [{ header: 'Turn name', key: 'name', width: 16 }, { header: 'Workout order (codes)', key: 'order', width: 30 }, { header: 'Default', key: 'def', width: 9 }];
+  ro.getRow(1).eachCell((c) => Object.assign(c, head));
+  for (const r of plan.rotations || []) {
+    const row = ro.addRow({ name: r.name, order: r.order.join(' → '), def: r.name === plan.defaultRotation ? 'yes' : '' });
+    row.eachCell((c) => { c.fill = editFill; });
+  }
+  ro.addRow([]);
+  ro.addRow(['One row per turn; the app lets you pick one on the home screen. Codes = the letters before "·" in the workout names (' + plan.workouts.map((w) => w.id).join(', ') + '). Workouts not in the chosen turn are extra workouts. Exactly one "yes" in Default.']);
+
   const wk = wb.addWorksheet('Weekly sets');
   wk.columns = [{ header: 'Muscle', width: 22 }, { header: 'Direct sets', width: 12 }, { header: 'Indirect (½ each)', width: 16 }, { header: 'Total', width: 10 }, { header: 'Target', width: 10 }];
   wk.getRow(1).eachCell((c) => Object.assign(c, head));
   const tot = {};
-  const extra = plan.workouts.filter((w) => w.rotation === false);
+  // "Per week" = one round of the default turn (Rotations sheet); the rest are extra columns.
+  const defRot = (plan.rotations || []).find((r) => r.name === plan.defaultRotation) || (plan.rotations || [])[0];
+  const turnIds = defRot ? new Set(defRot.order) : new Set(plan.workouts.filter((w) => w.rotation !== false).map((w) => w.id));
+  const extra = plan.workouts.filter((w) => !turnIds.has(w.id));
   wk.columns = wk.columns.concat(extra.map((w) => ({ header: '+ one ' + w.name.split('·')[0].trim() + ' session', width: 14 })));
   wk.getRow(1).eachCell((c) => Object.assign(c, head));
   const per = (w) => { const t = {}; for (const it of w.items) { const ex = EXERCISE_BY_ID[it.ex]; if (!ex) continue; for (const [m, v] of Object.entries(ex.muscles)) t[m] = (t[m] || 0) + it.sets * v; } return t; };
   const extraTot = extra.map(per);
-  for (const w of plan.workouts.filter((x) => x.rotation !== false)) for (const it of w.items) {
+  for (const w of plan.workouts.filter((x) => turnIds.has(x.id))) for (const it of w.items) {
     const ex = EXERCISE_BY_ID[it.ex]; if (!ex) continue;
     for (const [m, v] of Object.entries(ex.muscles)) { tot[m] = tot[m] || { d: 0, i: 0 }; if (v === 1) tot[m].d += it.sets; else tot[m].i += it.sets; }
   }
@@ -142,7 +156,7 @@ async function exportXlsx(plan, out) {
     if (target && t.d + t.i / 2 < target * 0.8) r.getCell(4).font = { color: { argb: 'FFC62828' }, bold: true };
   }
   wk.addRow([]);
-  wk.addRow(['Per week = one round of the workouts in rotation. Extra columns: sets added by one session of each extra workout. Calculated when the file was made; it does not update when you edit the Plan sheet. Edit the Target column freely (empty = no target).']);
+  wk.addRow([(defRot ? 'Per week = one round of the default turn "' + defRot.name + '".' : 'Per week = one round of the workouts in rotation.') + ' Extra columns: sets added by one session of each extra workout. Calculated when the file was made; it does not update when you edit the Plan sheet. Edit the Target column freely (empty = no target).']);
 
   // ---- Library
   const lib = wb.addWorksheet('Exercise library', { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -232,6 +246,23 @@ async function importXlsx(file, out) {
   const used = new Set(workouts.flatMap((w) => w.items.map((i) => i.ex)));
   const customExercises = Object.values(custom).filter((e) => used.has(e.id) || true);
   const plan = { format: 'edzes-plan', version: 1, id: 'plan-' + new Date().toISOString().slice(0, 10), name: 'My plan (' + new Date().toISOString().slice(0, 10) + ')', starter: false, settings, warmup: STARTER_PLAN.warmup, customExercises, workouts };
+  const ro = wb.getWorksheet('Rotations');
+  if (ro) {
+    const ids = new Set(workouts.map((w) => w.id));
+    const rs = [];
+    ro.eachRow((r, n) => {
+      if (n === 1) return;
+      const name = String(r.getCell(1).value || '').trim(), raw = String(r.getCell(2).value || '').trim();
+      if (!name || !raw) return;
+      const order = raw.split(/\s*(?:→|->|,|;|\s)\s*/).filter(Boolean);
+      const bad = order.filter((id) => !ids.has(id));
+      if (bad.length) { if (rs.length || order.length > bad.length) errors.push(`Rotations: turn "${name}" uses unknown workout code(s) ${bad.join(', ')}`); return; }
+      rs.push({ name, order });
+      if (/^y/i.test(String(r.getCell(3).value || ''))) plan.defaultRotation = name;
+    });
+    if (errors.length) throw new Error(errors.join('\n'));
+    if (rs.length) { plan.rotations = rs; if (!plan.defaultRotation) plan.defaultRotation = rs[0].name; }
+  }
   fs.writeFileSync(out, JSON.stringify(plan, null, 2));
   console.log('wrote', out, '-', workouts.length, 'workouts,', workouts.reduce((a, w) => a + w.items.length, 0), 'exercises');
 }

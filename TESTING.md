@@ -7,6 +7,14 @@
 - 📱 "Finish" with zero ticked sets offers to discard the workout, so it doesn't appear in History (intended).
 - v1.2 asks: number of beeps (3 / 5 / 10, Settings → During the workout); 60 s rest after supersets.
 
+## v1.3 (checked by Claude, 10 Dec 2026, browser at iPhone size + automated tests)
+- ✅ Turns 2/3/4/5 days on the home screen; after D in the 4-day turn → A; extras listed apart; unknown/renamed turn falls back to the default.
+- ✅ Plan editor: edit turn order (unknown codes dropped), rename the default, add/delete turns; new workouts get the next free letter (F).
+- ✅ Empty workout: "+ Add exercise at the end" works; Finish → kept in the plan.
+- ✅ Hostile turn names in an imported plan show as plain text. Reset to starter restores the turns.
+- ✅ Updates: the new version now installs with fresh files (old styles.css could be reused from the 10-minute web cache), and the app looks for a new version each time it comes to the front.
+- ✅ Excel round-trip incl. the new Rotations sheet. Logic 54/54, storage + sync 23/23.
+
 ## v1.2 (checked by Claude, 10 Dec 2026, browser at iPhone size + automated tests)
 - ✅ + Exercise: whole library (148) with search and last result; "superset with" joins the superset (rest moved to the new last one); "on its own" is placed after the superset, never inside it.
 - ✅ ✕ Remove (ticked sets deleted); Finish → "keep in plan?" → plan updated.

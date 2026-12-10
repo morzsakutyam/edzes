@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.2.1';
+  const APP_VERSION = '1.3.0';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
@@ -28,7 +28,10 @@
     S.plan = DB.kvGet('plan', null);
     if (S.plan) { try { S.plan = validatePlan(S.plan); } catch (e) { console.error(e); S.plan = null; } }
     // Never-edited starter plan (updatedAt 1) → always use the newest starter version.
-    if (S.plan && S.plan.starter && S.plan.updatedAt <= 1 && JSON.stringify(S.plan.settings) !== JSON.stringify(validatePlan(clone(window.STARTER_PLAN)).settings)) S.plan = null;
+    if (S.plan && S.plan.starter && S.plan.updatedAt <= 1) {
+      const strip = (p) => JSON.stringify(Object.assign({}, p, { updatedAt: 0 }));
+      if (strip(S.plan) !== strip(validatePlan(clone(window.STARTER_PLAN)))) S.plan = null;
+    }
     if (!S.plan) {
       S.plan = clone(window.STARTER_PLAN);
       S.plan.updatedAt = 1;
@@ -220,7 +223,9 @@
   function viewHome() {
     const plan = S.plan;
     const dl = L.deloadStatus(plan);
-    const next = L.nextWorkout(plan);
+    const next = L.nextWorkout(plan, S.settings.rotation);
+    const turn = L.rotationWorkouts(plan, S.settings.rotation);
+    const activeRot = L.activeRotation(plan, S.settings.rotation);
     if (!S.homeMode) S.homeMode = dl.due ? 'deload' : 'normal';
     const mode = S.homeMode;
     const weekSessions = L.finishedSessions().filter((s) => L.weekKey(s.startedAt) === L.weekKey(Date.now()));
@@ -240,7 +245,8 @@
     }
     if (next && !S.active) {
       h += `<div class="card hero">
-        <div class="muted small">Next in rotation</div>
+        ${(plan.rotations || []).length > 1 ? `<div class="seg rotseg" style="margin-bottom:10px">${plan.rotations.map((r) => `<button class="${activeRot && r.name === activeRot.name ? 'on' : ''}" data-act="rot" data-v="${esc(r.name)}">${esc(r.name)}</button>`).join('')}</div>` : ''}
+        <div class="muted small">Next in the turn${turn.length > 1 ? ' · ' + turn.map((w) => esc(w.name.split('·')[0].trim())).join(' → ') : ''}</div>
         <div class="big">${esc(next.name)}</div>
         <div class="seg" style="margin-bottom:10px">
           <button class="${mode === 'normal' ? 'on' : ''}" data-act="mode" data-v="normal">Normal</button>
@@ -249,16 +255,17 @@
         </div>
         <div class="muted small" style="margin-bottom:10px">${mode === 'light' ? 'After a night shift or short sleep: half the sets, 2 reps in reserve.' : mode === 'deload' ? 'Half the sets, same weights, 3+ reps in reserve.' : 'Full sets, 0–2 reps in reserve.'}</div>
         <button class="primary block" data-act="start" data-v="${esc(next.id)}">Start ${esc(next.name.split('·')[0].trim())}</button>
-        ${plan.starter ? `<div class="starter">Starter plan from the research (A/B/C). Edit it any time in Settings → Plan.</div>` : ''}
+        ${plan.starter ? `<div class="starter">Starter plan. Pick 2–5 days above; D and E are placeholders for now. Edit it in Settings → Edit plan.</div>` : ''}
       </div>`;
-      const others = plan.workouts.filter((w) => w.id !== next.id && w.rotation !== false);
-      const extras = plan.workouts.filter((w) => w.id !== next.id && w.rotation === false);
+      const inTurn = new Set(turn.map((w) => w.id));
+      const others = turn.filter((w) => w.id !== next.id);
+      const extras = plan.workouts.filter((w) => w.id !== next.id && !inTurn.has(w.id));
       if (others.length) {
         h += `<div class="muted small" style="margin-top:6px">Or pick another workout</div><div class="otherw" style="margin-top:6px">` +
           others.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}</button>`).join('') + `</div>`;
       }
       if (extras.length) {
-        h += `<div class="muted small" style="margin-top:10px">Extra workouts (don't change the A → B → C turn)</div><div class="otherw" style="margin-top:6px">` +
+        h += `<div class="muted small" style="margin-top:10px">Extra workouts (don't change the turn)</div><div class="otherw" style="margin-top:6px">` +
           extras.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}</button>`).join('') + `</div>`;
       }
     }
@@ -347,9 +354,9 @@
   }
 
   function exPicker(afterIdx) {
-    const a = S.active, base = a.items[afterIdx];
-    const blockLen = base.group ? a.items.filter((x) => x.group === base.group).length : 1;
-    const canSuper = blockLen < 3;
+    const a = S.active, base = a.items[afterIdx]; // afterIdx -1: add at the end
+    const blockLen = base && base.group ? a.items.filter((x) => x.group === base.group).length : 1;
+    const canSuper = !!base && blockLen < 3;
     if (S.pickMode !== 'super' || !canSuper) S.pickMode = 'own';
     const last = lastByExercise();
     const inPlan = new Set(S.plan.workouts.flatMap((w) => w.items.map((x) => x.ex)));
@@ -368,7 +375,7 @@
     openSheet(`<h2 style="margin-top:0">Add exercise</h2>
       <div class="seg" style="margin-bottom:8px">
         <button class="${S.pickMode === 'own' ? 'on' : ''}" data-act="pick-mode" data-i="${afterIdx}" data-v="own">On its own</button>
-        <button class="${S.pickMode === 'super' ? 'on' : ''}" data-act="pick-mode" data-i="${afterIdx}" data-v="super" ${canSuper ? '' : 'disabled'}>Superset with ${esc(L.exInfo(base.ex).name.split(' (')[0])}</button>
+        ${base ? `<button class="${S.pickMode === 'super' ? 'on' : ''}" data-act="pick-mode" data-i="${afterIdx}" data-v="super" ${canSuper ? '' : 'disabled'}>Superset with ${esc(L.exInfo(base.ex).name.split(' (')[0])}</button>` : ''}
       </div>
       <input id="pick-q" placeholder="Search…" autocomplete="off" style="width:100%;margin-bottom:8px">
       <div class="picklist">${Object.entries(groups).map(([g, list]) => `<div class="pickgroup"><div class="ghead">${esc(g)}</div>${list.map(row).join('')}</div>`).join('')}</div>
@@ -385,14 +392,14 @@
     const a = S.active, base = a.items[afterIdx];
     const pi = planItemFor(exId);
     const nu = { ex: exId, group: null, rest: Number(pi.rest) || 60, rmin: pi.reps[0], rmax: pi.reps[1], plannedSets: Number(pi.sets) || 3, progression: pi.progression !== false, step: pi.step, note: pi.note || '', exNote: '', added: true };
-    let at = afterIdx + 1;
-    if (superset) {
+    let at = base ? afterIdx + 1 : a.items.length;
+    if (superset && base) {
       if (!base.group) { const used = new Set(a.items.map((x) => x.group)); base.group = 'abcdefghijklmnop'.split('').find((l) => !used.has(l)); }
       nu.group = base.group;
       const next = a.items[afterIdx + 1];
       if (!next || next.group !== base.group) { nu.rest = base.rest; base.rest = 30; } // new one is now last of the superset
       else nu.rest = 30;
-    } else if (base.group) {
+    } else if (base && base.group) {
       while (at < a.items.length && a.items[at].group === base.group) at++; // don't split a superset
     }
     const t = L.targetFor({ ex: exId, sets: nu.plannedSets, reps: [nu.rmin, nu.rmax], progression: nu.progression, step: nu.step, startKg: pi.startKg }, S.plan, a.mode, a.sessionId, a.workoutId);
@@ -458,6 +465,7 @@
       h += `<div class="group"><div class="ghead">${label}</div>${block.map((it) => exCard(it)).join('')}</div>`;
       i = j;
     }
+    h += `<button class="block" data-act="ex-add" data-i="-1" style="margin-top:12px">+ Add exercise at the end</button>`;
     h += `<div class="row" style="margin:16px 0 4px"><button class="danger small" data-act="discard">Discard workout</button><span class="spacer"></span><button class="good" data-act="finish">Finish workout</button></div>`;
     h += `</div>`;
     return h;
@@ -955,10 +963,17 @@
         <label class="field"><span>Sets/muscle/week</span><input inputmode="numeric" data-f="pls" data-k="weeklySetTarget" value="${esc(d.settings.weeklySetTarget)}"></label>
       </div>
       <label class="field"><span>Warm-up</span><input data-f="pl" data-k="warmup" value="${esc(d.warmup || '')}"></label>
+      <div class="card"><b>Turns (rotation setups)</b>
+        <div class="small muted" style="margin:4px 0 8px">Pick one on the home screen. Order = workout codes, e.g. <b>A B C D</b>. Workouts not in the chosen turn show as extra workouts. Codes: ${d.workouts.map((w) => esc(w.id)).join(', ')}.</div>
+        ${(d.rotations || []).map((r, ri) => `<div class="row rotrow"><input data-f="rotn" data-r="${ri}" value="${esc(r.name)}" aria-label="Turn name"><input data-f="roto" data-r="${ri}" value="${esc(r.order.join(' '))}" aria-label="Workout order"><label class="small"><input type="radio" name="rotdef" data-f="rotd" data-r="${ri}" ${d.defaultRotation === r.name || (!d.rotations.some((x) => x.name === d.defaultRotation) && ri === 0) ? 'checked' : ''}> default</label><button class="small danger" data-act="rot-del" data-r="${ri}" aria-label="Delete turn">✕</button></div>`).join('')}
+        <button class="small" data-act="rot-add">+ Turn</button>
+        ${(d.rotations || []).length ? '' : '<div class="small muted" style="margin-top:6px">No turns: every workout with "In the turn" switched on is used, in plan order.</div>'}
+      </div>
       <div class="small muted">Same superset letter on neighbouring exercises = superset (2) or tri-set (3). Rest = seconds after that exercise (keep it short for the first one of a superset).</div>`;
     d.workouts.forEach((w, wi) => {
       h += `<div class="card"><div class="row"><input data-f="w" data-w="${wi}" data-k="name" value="${esc(w.name)}" style="font-weight:700"><button class="small danger" data-act="w-del" data-w="${wi}">Delete</button></div>
-        <label class="switch"><span class="small">In the A → B → C turn<div class="small muted">Off = extra workout you pick yourself (like X or ATG)</div></span><input type="checkbox" data-f="wrot" data-w="${wi}" ${w.rotation !== false ? 'checked' : ''}></label>`;
+        <div class="small muted">Code: <b>${esc(w.id)}</b></div>
+        ${(d.rotations || []).length ? '' : `<label class="switch"><span class="small">In the turn<div class="small muted">Off = extra workout you pick yourself (like X or ATG)</div></span><input type="checkbox" data-f="wrot" data-w="${wi}" ${w.rotation !== false ? 'checked' : ''}></label>`}`;
       w.items.forEach((it, ii) => {
         h += `<div class="edititem">
           <div class="row"><select data-f="it" data-w="${wi}" data-i="${ii}" data-k="ex">${exOptions(it.ex)}</select></div>
@@ -1055,6 +1070,25 @@
         })
       });
     });
+    // Turns: known workout codes only, no repeats inside a turn, unique names.
+    if (Array.isArray(p.rotations)) {
+      const wids = new Set(out.workouts.map((w) => w.id));
+      const names = new Set();
+      const rs = [];
+      for (const r of p.rotations.slice(0, 12)) {
+        if (!r || !Array.isArray(r.order)) continue;
+        const order = [...new Set(r.order.map(String))].filter((id) => wids.has(id)).slice(0, 12);
+        if (!order.length) continue;
+        let name = txt(r.name, 30) || order.length + ' days';
+        while (names.has(name)) name += '*';
+        names.add(name);
+        rs.push({ name, order });
+      }
+      if (rs.length) {
+        out.rotations = rs;
+        out.defaultRotation = names.has(String(p.defaultRotation)) ? String(p.defaultRotation) : rs[0].name;
+      }
+    }
     return out;
   }
 
@@ -1105,6 +1139,9 @@
       switch (act) {
         case 'nav': if (v === 'history') S.histTab = S.histTab || 'workouts'; go(v); break;
         case 'mode': S.homeMode = v; render(); break;
+        case 'rot': await saveSettings({ rotation: v }); render(); break;
+        case 'rot-add': S.draft.rotations = S.draft.rotations || []; S.draft.rotations.push({ name: 'Turn ' + (S.draft.rotations.length + 1), order: S.draft.workouts.slice(0, 3).map((w) => w.id) }); render(); break;
+        case 'rot-del': S.draft.rotations.splice(Number(b.dataset.r), 1); if (!S.draft.rotations.length) delete S.draft.rotations; render(); break;
         case 'start': unlockAudio(); await startWorkout(v); break;
         case 'reload': location.reload(); break;
         case 'kind': {
@@ -1207,7 +1244,7 @@
         }
         case 'cardio-del': if (confirm('Delete this cardio entry?')) { await DB.remove(v); closeSheet(); autoSync(); render(); } break;
         case 'sheet-close': closeSheet(); break;
-        case 'ex-add': exPicker(Number(b.closest('[data-i]').dataset.i)); break;
+        case 'ex-add': exPicker(Number(b.closest('[data-i]').dataset.i)); break; // the end button carries data-i="-1" itself
         case 'pick-mode': S.pickMode = v; exPicker(Number(b.dataset.i)); break;
         case 'ex-pick': closeSheet(); await addExercise(Number(b.dataset.i), v, S.pickMode === 'super'); break;
         case 'ex-remove': await removeExercise(Number(b.closest('[data-i]').dataset.i)); break;
@@ -1251,7 +1288,11 @@
           await download(`edzes-plan-${stamp()}.json`, JSON.stringify(p, null, 2), 'application/json'); break;
         }
         case 'plan-reset': if (confirm('Replace your plan with the starter plan? History stays.')) { await savePlan(clone(window.STARTER_PLAN)); toast('Starter plan restored'); render(); } break;
-        case 'w-add': S.draft.workouts.push({ id: 'w' + Date.now().toString(36), name: 'New workout', items: [] }); render(); break;
+        case 'w-add': {
+          const used = new Set(S.draft.workouts.map((w) => w.id));
+          const id = 'ABCDEFGHIJKLMNOPQRSTUVWYZ'.split('').find((c) => !used.has(c)) || 'w' + Date.now().toString(36);
+          S.draft.workouts.push({ id, name: id + ' · New workout', items: [] }); render(); break;
+        }
         case 'w-del': if (confirm('Delete this workout from the plan?')) { S.draft.workouts.splice(Number(b.dataset.w), 1); render(); } break;
         case 'it-add': S.draft.workouts[Number(b.dataset.w)].items.push({ ex: 'push-up', sets: 3, reps: [8, 12], rest: 90, progression: true, note: '' }); render(); break;
         case 'it-del': S.draft.workouts[Number(b.dataset.w)].items.splice(Number(b.dataset.i), 1); render(); break;
@@ -1316,6 +1357,14 @@
         S.draft[el.dataset.k] = el.value;
       } else if (f === 'pls') {
         S.draft.settings[el.dataset.k] = Number(String(el.value).replace(',', '.')) || S.draft.settings[el.dataset.k];
+      } else if (f === 'rotn') {
+        const r = S.draft.rotations[Number(el.dataset.r)];
+        if (S.draft.defaultRotation === r.name) S.draft.defaultRotation = el.value.trim();
+        r.name = el.value.trim();
+      } else if (f === 'roto') {
+        S.draft.rotations[Number(el.dataset.r)].order = el.value.split(/\s*(?:→|->|,|;|\s)\s*/).filter(Boolean);
+      } else if (f === 'rotd') {
+        if (el.checked) S.draft.defaultRotation = S.draft.rotations[Number(el.dataset.r)].name;
       } else if (f === 'wrot') {
         const w = S.draft.workouts[Number(el.dataset.w)];
         if (el.checked) delete w.rotation; else w.rotation = false;
@@ -1340,6 +1389,10 @@
   function registerSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
     navigator.serviceWorker.register('sw.js').then((reg) => {
+      // iOS keeps a home-screen app alive for days: look for a new version whenever it comes to the front.
+      const check = () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', check);
+      setInterval(check, 30 * 60 * 1000);
       const onWaiting = () => { S.updateReady = true; if (S.view === 'home') render(); };
       if (reg.waiting && navigator.serviceWorker.controller) onWaiting();
       reg.addEventListener('updatefound', () => {

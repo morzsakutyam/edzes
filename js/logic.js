@@ -283,10 +283,24 @@
   }
 
   // ---------- rotation ----------
-  // Next workout in the turn. Extra workouts (rotation:false, e.g. X or ATG) are skipped and don't move it.
-  function nextWorkout(plan) {
+  // A plan can carry named turns (plan.rotations: [{ name, order: [workout ids] }]); the chosen one
+  // (or plan.defaultRotation) sets the order. Without them: every workout except rotation:false.
+  function activeRotation(plan, pick) {
+    const rs = plan.rotations || [];
+    if (!rs.length) return null;
+    return rs.find((r) => r.name === pick) || rs.find((r) => r.name === plan.defaultRotation) || rs[0];
+  }
+  function rotationWorkouts(plan, pick) {
     const all = plan.workouts || [];
-    const ws = all.filter((w) => w.rotation !== false);
+    const r = activeRotation(plan, pick);
+    if (!r) return all.filter((w) => w.rotation !== false);
+    return r.order.map((id) => all.find((w) => w.id === id)).filter(Boolean);
+  }
+  // Next workout in the turn: the one after the latest finished workout of this turn.
+  // Workouts outside the turn (X, ATG, …) don't move it; switching turns continues from the last one done.
+  function nextWorkout(plan, pick) {
+    const all = plan.workouts || [];
+    const ws = rotationWorkouts(plan, pick);
     if (!ws.length) return all[0] || null;
     const ids = new Set(ws.map((w) => w.id));
     const last = finishedSessions().find((s) => ids.has(s.workoutId));
@@ -427,7 +441,7 @@
 
   window.Logic = {
     fmtKg, fmtSet, fmtTarget, exInfo, unitOf, weekKey, weekStart, historyOf, finishedSessions, setsOfSession,
-    compare, targetFor, stepUp, stepDown, weeklySets, deloadStatus, nextWorkout, sessionFeedback,
+    compare, targetFor, stepUp, stepDown, weeklySets, deloadStatus, nextWorkout, activeRotation, rotationWorkouts, sessionFeedback,
     toCSV, claudeSummary, CARDIO_NAMES, isWorking
   };
 })();

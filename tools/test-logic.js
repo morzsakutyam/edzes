@@ -227,6 +227,13 @@ session(2, 'A', [['db-row', 20, 10]]);
 check('after A → B', L.nextWorkout(plan).id === 'B');
 session(1, 'C', [['db-row', 20, 10]]);
 check('after C → wraps to A', L.nextWorkout(plan).id === 'A');
+check('5-day turn: after C comes D', L.nextWorkout(plan, '5 days').id === 'D');
+check('2-day turn: C is outside it, so the turn continues from A → B', L.nextWorkout(plan, '2 days').id === 'B', L.nextWorkout(plan, '2 days').id);
+check('unknown turn name → default (3 days)', L.nextWorkout(plan, 'nope').id === 'A' && L.activeRotation(plan, 'nope').name === '3 days');
+session(0, 'E', [['goblet-squat', 20, 10]]);
+check('5-day turn: after E wraps to A', L.nextWorkout(plan, '5 days').id === 'A');
+check('3-day turn ignores E (not in it): after C → A', L.nextWorkout(plan, '3 days').id === 'A');
+check('4-day turn lists A B C D', L.rotationWorkouts(plan, '4 days').map((w) => w.id).join('') === 'ABCD');
 
 console.log('Exports');
 reset();

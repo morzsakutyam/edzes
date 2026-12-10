@@ -24,7 +24,7 @@ Data lives inside the home-screen app. Safari and the home-screen app don't shar
 
 **During a workout** every exercise has **+ Exercise** (add one from the whole library, on its own or as a superset with this one; each shows your last result) and **✕ Remove**. Changes are for today; at Finish the app asks whether to keep the new exercise list in the plan. An exercise's history belongs to the exercise, not the workout, so its last kg/reps come with it into any workout.
 
-**Extra workouts** (X · Heria leg video, ATG · knee mini-protocol) are listed under "Extra workouts" on the home screen. They don't move the A → B → C turn. Any workout can be switched in or out of the turn in Settings → Edit plan.
+**Turns (2–5 days):** the home screen has 2 days / 3 days / 4 days / 5 days. The chosen turn sets the order (A → B, A → B → C, … → E); switching continues from the last workout you did. Workouts not in the chosen turn (X, ATG, …) are listed under "Extra workouts" and don't move the turn. Edit turns in Settings → Edit plan → Turns, or in the Excel's "Rotations" sheet. D and E are placeholders for now.
 
 ## How the app decides (all offline, no AI)
 

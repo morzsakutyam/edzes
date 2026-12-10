@@ -19,11 +19,13 @@
 // Workout field rotation:false = extra workout, not part of the suggested A → B → C turn.
 // Rest: 60 s after the last exercise of a superset (user's choice, 10 Dec 2026).
 //   note         short cue shown under the exercise
+// rotations: named turns you pick on the home screen (2–5 workouts); workouts not in the active
+//   turn are listed as extra workouts. D and E are placeholders until the real ones are written.
 window.STARTER_PLAN = {
   "format": "edzes-plan",
   "version": 1,
-  "id": "starter-2026-12b",
-  "name": "Starter plan (A/B/C + X, ATG)",
+  "id": "starter-2026-12c",
+  "name": "Starter plan (A–E turns + X, ATG)",
   "starter": true,
   "settings": {
     "loadStepKg": 2.5,
@@ -61,7 +63,10 @@ window.STARTER_PLAN = {
           "ex": "bulgarian-split-squat",
           "group": "a",
           "sets": 4,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 30,
           "progression": true,
           "note": "Deep. Front foot far enough forward to feel the glute.",
@@ -71,7 +76,10 @@ window.STARTER_PLAN = {
           "ex": "pull-up",
           "group": "a",
           "sets": 4,
-          "reps": [ 6, 12],
+          "reps": [
+            6,
+            12
+          ],
           "rest": 60,
           "progression": true,
           "note": "Full hang at the bottom. Above 12 reps: add weight, or move to the harder version (L-sit pull-up).",
@@ -81,7 +89,10 @@ window.STARTER_PLAN = {
           "ex": "single-leg-rdl",
           "group": "b",
           "sets": 4,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 30,
           "progression": true,
           "note": "Hips back, flat back, feel the hamstring stretch.",
@@ -91,7 +102,10 @@ window.STARTER_PLAN = {
           "ex": "db-row",
           "group": "b",
           "sets": 3,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 60,
           "progression": true,
           "note": "Full stretch at the bottom.",
@@ -101,7 +115,10 @@ window.STARTER_PLAN = {
           "ex": "single-leg-calf-raise",
           "group": "c",
           "sets": 4,
-          "reps": [ 10, 20],
+          "reps": [
+            10,
+            20
+          ],
           "rest": 30,
           "progression": true,
           "note": "On a step, 2 s pause in the bottom stretch.",
@@ -111,7 +128,10 @@ window.STARTER_PLAN = {
           "ex": "incline-db-curl",
           "group": "c",
           "sets": 3,
-          "reps": [ 8, 15],
+          "reps": [
+            8,
+            15
+          ],
           "rest": 60,
           "progression": true,
           "note": "Arm add-on (summary). Arms hang behind the body.",
@@ -127,7 +147,10 @@ window.STARTER_PLAN = {
           "ex": "dip",
           "group": "a",
           "sets": 4,
-          "reps": [ 6, 12],
+          "reps": [
+            6,
+            12
+          ],
           "rest": 30,
           "progression": true,
           "note": "Deep, controlled. Above 12 reps: add weight or rings.",
@@ -137,7 +160,10 @@ window.STARTER_PLAN = {
           "ex": "hanging-leg-raise",
           "group": "a",
           "sets": 3,
-          "reps": [ 8, 15],
+          "reps": [
+            8,
+            15
+          ],
           "rest": 60,
           "progression": true,
           "note": "No swinging.",
@@ -147,7 +173,10 @@ window.STARTER_PLAN = {
           "ex": "db-ohp",
           "group": "b",
           "sets": 3,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 30,
           "progression": true,
           "note": "",
@@ -157,7 +186,10 @@ window.STARTER_PLAN = {
           "ex": "db-shrug",
           "group": "b",
           "sets": 3,
-          "reps": [ 15, 30],
+          "reps": [
+            15,
+            30
+          ],
           "rest": 60,
           "progression": true,
           "note": "1–2 s hold at the top (rankings: 15–30 reps at home).",
@@ -167,7 +199,10 @@ window.STARTER_PLAN = {
           "ex": "deficit-push-up",
           "group": "c",
           "sets": 3,
-          "reps": [ 8, 20],
+          "reps": [
+            8,
+            20
+          ],
           "rest": 30,
           "progression": true,
           "note": "Chest below hand level. Above 20: harder version (explosive push-up), or diamond for triceps.",
@@ -177,7 +212,10 @@ window.STARTER_PLAN = {
           "ex": "db-lateral-raise",
           "group": "c",
           "sets": 4,
-          "reps": [ 12, 20],
+          "reps": [
+            12,
+            20
+          ],
           "rest": 60,
           "progression": true,
           "note": "",
@@ -186,7 +224,10 @@ window.STARTER_PLAN = {
         {
           "ex": "db-overhead-triceps",
           "sets": 3,
-          "reps": [ 10, 15],
+          "reps": [
+            10,
+            15
+          ],
           "rest": 60,
           "progression": true,
           "note": "Arm add-on (summary). Best evidence for the long head.",
@@ -202,7 +243,10 @@ window.STARTER_PLAN = {
           "ex": "goblet-squat",
           "group": "a",
           "sets": 3,
-          "reps": [ 8, 15],
+          "reps": [
+            8,
+            15
+          ],
           "rest": 30,
           "progression": true,
           "note": "As deep as you can with a flat back. When 24 kg is too light: pause or pistol.",
@@ -212,7 +256,10 @@ window.STARTER_PLAN = {
           "ex": "pull-up",
           "group": "a",
           "sets": 3,
-          "reps": [ 6, 12],
+          "reps": [
+            6,
+            12
+          ],
           "rest": 60,
           "progression": true,
           "note": "",
@@ -222,7 +269,10 @@ window.STARTER_PLAN = {
           "ex": "db-floor-press",
           "group": "b",
           "sets": 3,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 30,
           "progression": true,
           "note": "",
@@ -232,7 +282,10 @@ window.STARTER_PLAN = {
           "ex": "nordic-curl",
           "group": "b",
           "sets": 3,
-          "reps": [ 4, 8],
+          "reps": [
+            4,
+            8
+          ],
           "rest": 60,
           "progression": true,
           "note": "Lower as slowly as you can; stop when you cannot slow the fall.",
@@ -242,7 +295,10 @@ window.STARTER_PLAN = {
           "ex": "step-up",
           "group": "c",
           "sets": 3,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 30,
           "progression": true,
           "note": "Push with the top leg only.",
@@ -252,7 +308,10 @@ window.STARTER_PLAN = {
           "ex": "db-lateral-raise",
           "group": "c",
           "sets": 3,
-          "reps": [ 12, 20],
+          "reps": [
+            12,
+            20
+          ],
           "rest": 60,
           "progression": true,
           "note": "",
@@ -261,11 +320,104 @@ window.STARTER_PLAN = {
         {
           "ex": "db-shrug",
           "sets": 3,
-          "reps": [ 15, 30],
+          "reps": [
+            15,
+            30
+          ],
           "rest": 60,
           "progression": true,
           "note": "",
           "source": "Longevity §8 C (3 sets)"
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "name": "D · Placeholder (upper)",
+      "items": [
+        {
+          "ex": "db-floor-press",
+          "group": "a",
+          "sets": 3,
+          "reps": [
+            8,
+            12
+          ],
+          "rest": 30,
+          "progression": true,
+          "note": "Placeholder",
+          "source": "Placeholder — replace with your own D/E"
+        },
+        {
+          "ex": "db-row",
+          "group": "a",
+          "sets": 3,
+          "reps": [
+            8,
+            12
+          ],
+          "rest": 60,
+          "progression": true,
+          "note": "Placeholder",
+          "source": "Placeholder — replace with your own D/E"
+        },
+        {
+          "ex": "db-lateral-raise",
+          "group": null,
+          "sets": 2,
+          "reps": [
+            12,
+            20
+          ],
+          "rest": 60,
+          "progression": true,
+          "note": "Placeholder",
+          "source": "Placeholder — replace with your own D/E"
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "name": "E · Placeholder (lower)",
+      "items": [
+        {
+          "ex": "goblet-squat",
+          "group": "a",
+          "sets": 3,
+          "reps": [
+            8,
+            12
+          ],
+          "rest": 30,
+          "progression": true,
+          "note": "Placeholder",
+          "source": "Placeholder — replace with your own D/E"
+        },
+        {
+          "ex": "single-leg-rdl",
+          "group": "a",
+          "sets": 3,
+          "reps": [
+            8,
+            12
+          ],
+          "rest": 60,
+          "progression": true,
+          "note": "Placeholder",
+          "source": "Placeholder — replace with your own D/E"
+        },
+        {
+          "ex": "single-leg-calf-raise",
+          "group": null,
+          "sets": 2,
+          "reps": [
+            10,
+            15
+          ],
+          "rest": 60,
+          "progression": true,
+          "note": "Placeholder",
+          "source": "Placeholder — replace with your own D/E"
         }
       ]
     },
@@ -277,7 +429,10 @@ window.STARTER_PLAN = {
         {
           "ex": "pistol-squat",
           "sets": 3,
-          "reps": [ 6, 10],
+          "reps": [
+            6,
+            10
+          ],
           "rest": 20,
           "progression": false,
           "note": "Box- or wall-assisted, 20 s per leg. Lower box = harder.",
@@ -286,7 +441,10 @@ window.STARTER_PLAN = {
         {
           "ex": "jump-squat",
           "sets": 3,
-          "reps": [ 15, 25],
+          "reps": [
+            15,
+            25
+          ],
           "rest": 20,
           "progression": false,
           "note": "Reps done in 40 s.",
@@ -295,7 +453,10 @@ window.STARTER_PLAN = {
         {
           "ex": "bulgarian-split-squat",
           "sets": 3,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 20,
           "progression": false,
           "note": "Bodyweight, 20 s per leg. Slow down, explode up.",
@@ -304,7 +465,10 @@ window.STARTER_PLAN = {
         {
           "ex": "side-to-side-jump-squat",
           "sets": 3,
-          "reps": [ 15, 25],
+          "reps": [
+            15,
+            25
+          ],
           "rest": 20,
           "progression": false,
           "note": "Reps done in 40 s.",
@@ -313,7 +477,10 @@ window.STARTER_PLAN = {
         {
           "ex": "single-leg-rdl",
           "sets": 3,
-          "reps": [ 8, 12],
+          "reps": [
+            8,
+            12
+          ],
           "rest": 20,
           "progression": false,
           "note": "Bodyweight, 20 s per leg.",
@@ -322,7 +489,10 @@ window.STARTER_PLAN = {
         {
           "ex": "jump-lunge",
           "sets": 3,
-          "reps": [ 20, 30],
+          "reps": [
+            20,
+            30
+          ],
           "rest": 20,
           "progression": false,
           "note": "Reps done in 40 s (both legs counted).",
@@ -331,7 +501,10 @@ window.STARTER_PLAN = {
         {
           "ex": "single-leg-wall-sit",
           "sets": 3,
-          "reps": [ 8, 8],
+          "reps": [
+            8,
+            8
+          ],
           "rest": 300,
           "progression": false,
           "note": "8 × 5 s alternating = 40 s. Rest up to 5 min, then next round.",
@@ -347,7 +520,10 @@ window.STARTER_PLAN = {
         {
           "ex": "backward-walk",
           "sets": 1,
-          "reps": [ 5, 10],
+          "reps": [
+            5,
+            10
+          ],
           "rest": 60,
           "progression": false,
           "note": "1 rep = 1 minute backwards.",
@@ -356,7 +532,10 @@ window.STARTER_PLAN = {
         {
           "ex": "atg-split-squat",
           "sets": 2,
-          "reps": [ 5, 5],
+          "reps": [
+            5,
+            5
+          ],
           "rest": 60,
           "progression": false,
           "note": "Slow reps per side; or 30 s pause at the bottom = 1 rep.",
@@ -365,7 +544,10 @@ window.STARTER_PLAN = {
         {
           "ex": "tibialis-raise",
           "sets": 1,
-          "reps": [ 15, 25],
+          "reps": [
+            15,
+            25
+          ],
           "rest": 60,
           "progression": false,
           "note": "Build up to 25.",
@@ -373,5 +555,42 @@ window.STARTER_PLAN = {
         }
       ]
     }
-  ]
+  ],
+  "rotations": [
+    {
+      "name": "2 days",
+      "order": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "name": "3 days",
+      "order": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    {
+      "name": "4 days",
+      "order": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ]
+    },
+    {
+      "name": "5 days",
+      "order": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E"
+      ]
+    }
+  ],
+  "defaultRotation": "3 days"
 };

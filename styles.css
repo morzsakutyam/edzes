@@ -162,3 +162,9 @@ svg.chart { width: 100%; height: auto; display: block; }
 details.hint summary { cursor: pointer; color: var(--muted); }
 details.hint[open] { color: var(--text); }
 .seg button[disabled] { opacity: .4; }
+.rotseg button { font-size: 14px; padding: 6px 4px; min-height: 40px; }
+.rotrow { gap: 6px; margin-bottom: 6px; flex-wrap: nowrap; }
+.rotrow input[data-f="rotn"] { width: 30%; min-width: 0; }
+.rotrow input[data-f="roto"] { flex: 1; min-width: 0; }
+.rotrow label { white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.rotrow input[type="radio"] { width: 20px; height: 20px; min-height: 0; }
