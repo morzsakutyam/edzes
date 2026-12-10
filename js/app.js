@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.4.2';
+  const APP_VERSION = '1.4.3';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
@@ -12,6 +12,7 @@
 
   const DEFAULT_SETTINGS = { perExerciseFeedback: false, askRir: false, timerSound: true, wakeLock: true, autoTimer: true, restEachExercise: false, beepCount: 10, updatedAt: 1 };
   const SNACK_ID = 'snack';
+  const SHORT_MUSCLES = { lats: 'Lats', abs: 'Abs', traps: 'Traps' }; // for the one-line lists on Home
 
   const S = {
     view: 'home', param: null, plan: null, settings: null, active: null,
@@ -241,6 +242,8 @@
     const snackSets = snackIds.size ? DB.all('set').filter((x) => snackIds.has(x.sessionId) && L.isWorking(x)).length : 0;
     const weekCardio = DB.all('cardio').filter((c) => L.weekKey(c.date) === L.weekKey(Date.now()));
     const km = weekCardio.reduce((a, c) => a + (Number(c.km) || 0), 0);
+    // main muscles of a workout, most sets first (order only, no numbers); a span, as it sits inside buttons
+    const muscles = (w) => { const m = L.mainMuscles(w); return m.length ? `<span class="muscles">${esc(m.map(([k]) => SHORT_MUSCLES[k] || window.MUSCLES[k] || k).join(' · '))}</span>` : ''; };
     let h = `<div class="wrap">
       <div class="row"><h1>Edzés</h1><span class="spacer"></span><span class="pill ${dl.due ? 'warn' : 'acc'}" title="Training weeks since the last deload">Training week ${Math.min(dl.weekNo, dl.every)}/${dl.every}</span></div>`;
     if (S.updateReady) h += `<div class="card alert info row"><span>New version ready.</span><span class="spacer"></span><button class="small primary" data-act="reload">Update</button></div>`;
@@ -259,6 +262,7 @@
         ${(plan.rotations || []).length > 1 ? `<div class="seg rotseg" style="margin-bottom:10px">${plan.rotations.map((r) => `<button class="${activeRot && r.name === activeRot.name ? 'on' : ''}" data-act="rot" data-v="${esc(r.name)}">${esc(r.name)}</button>`).join('')}</div>` : ''}
         <div class="muted small">Next in the turn${turn.length > 1 ? ' · ' + turn.map((w) => esc(w.name.split('·')[0].trim())).join(' → ') : ''}</div>
         <div class="big">${esc(next.name)}</div>
+        ${muscles(next)}
         <div class="seg" style="margin-bottom:10px">
           <button class="${mode === 'normal' ? 'on' : ''}" data-act="mode" data-v="normal">Normal</button>
           <button class="${mode === 'light' ? 'on' : ''}" data-act="mode" data-v="light">Light day</button>
@@ -273,11 +277,11 @@
       const extras = plan.workouts.filter((w) => w.id !== next.id && !inTurn.has(w.id));
       if (others.length) {
         h += `<div class="muted small" style="margin-top:6px">Or pick another workout</div><div class="otherw" style="margin-top:6px">` +
-          others.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}</button>`).join('') + `</div>`;
+          others.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}${muscles(w)}</button>`).join('') + `</div>`;
       }
       if (extras.length) {
         h += `<div class="muted small" style="margin-top:10px">Extra workouts (don't change the turn)</div><div class="otherw" style="margin-top:6px">` +
-          extras.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}</button>`).join('') + `</div>`;
+          extras.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}${muscles(w)}</button>`).join('') + `</div>`;
       }
     }
     h += `<div class="card"><div class="row"><b>This week</b><span class="spacer"></span><button class="small" data-act="snack-new">+ Snack</button><button class="small" data-act="cardio-new">+ Cardio</button></div>
@@ -1061,7 +1065,7 @@
     return `<div class="wrap"><h1>Settings</h1>
       <h2>Training plan</h2>
       <div class="card"><b>${esc(S.plan.name)}</b>${S.plan.starter ? ' <span class="pill warn">starter</span>' : ''}
-        <div class="small muted">${S.plan.workouts.length} workouts · ${S.plan.workouts.reduce((a, w) => a + w.items.length, 0)} exercises · last change ${S.plan.updatedAt > 1 ? fmtDateY(S.plan.updatedAt) : 'never'}</div>
+        <div class="small muted">${S.plan.workouts.length} workouts · ${new Set(S.plan.workouts.flatMap((w) => w.items.map((x) => x.ex))).size} different exercises (${S.plan.workouts.reduce((a, w) => a + w.items.length, 0)} entries) · last change ${S.plan.updatedAt > 1 ? fmtDateY(S.plan.updatedAt) : 'never'}</div>
         <div class="row wrapitems" style="margin-top:10px">
           <button data-act="plan-edit">Edit plan</button>
           <button data-act="plan-import">Import plan file</button>

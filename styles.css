@@ -83,6 +83,9 @@ nav.tabs .ico { font-size: 20px; line-height: 1; }
 /* home */
 .hero { background: linear-gradient(160deg, #1d2a3a, #181b22); }
 .hero .big { font-size: 24px; font-weight: 700; margin: 4px 0 10px; }
+.muscles { display: block; font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--muted); margin-top: 4px; }
+.otherw button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 8px 10px 10px; }
+.hero .muscles { font-size: 13px; margin: -6px 0 10px; }
 .seg { display: flex; background: var(--panel2); border-radius: 12px; padding: 3px; gap: 3px; border: 1px solid var(--line); }
 .seg button { flex: 1; border: 0; min-height: 40px; background: transparent; font-size: 14px; padding: 0 6px; }
 .seg button.on { background: var(--accent); color: #06121d; font-weight: 600; }

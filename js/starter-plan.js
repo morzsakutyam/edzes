@@ -1,4 +1,4 @@
-// STARTER PLAN — v2.2 from the user's Excel (10 Dec 2026, built in the research chat):
+// STARTER PLAN — v2.3 from the user's Excel (10 Dec 2026, built in the research chat):
 // full-body A (home) → B (gym) → C (home); E = 4th day (gym, upper + arms); D = gym leg day (5th day);
 // F → G = 2-day weeks (home); extras not in a turn: H (skill day), X (Heria leg video), ATG (knee).
 // Source of truth: plan/starter-plan.xlsx. Rebuild: node tools/plan-xlsx.js import plan/starter-plan.xlsx,
@@ -21,8 +21,8 @@
 window.STARTER_PLAN = {
   "format": "edzes-plan",
   "version": 1,
-  "id": "starter-2026-12d",
-  "name": "Plan v2.2 (your Excel, 10 Dec)",
+  "id": "starter-2026-12e",
+  "name": "Plan v2.3 (your Excel, 10 Dec)",
   "starter": true,
   "settings": {
     "loadStepKg": 2.5,
@@ -49,7 +49,7 @@ window.STARTER_PLAN = {
       "calves": 6,
       "abs": 5,
       "lowerback": 3,
-      "neck": 6
+      "neck": 3
     }
   },
   "warmup": "5 min: ankle + hip mobility · single-leg stance 2 × 30 s per side · deep squat hold",
@@ -74,7 +74,7 @@ window.STARTER_PLAN = {
         {
           "ex": "side-lying-neck-raise",
           "group": "a",
-          "sets": 2,
+          "sets": 1,
           "reps": [
             15,
             20
@@ -83,7 +83,7 @@ window.STARTER_PLAN = {
           "progression": true,
           "startKg": 2.5,
           "source": "Neck once a week for now (your call); 2nd weekly session after ~6 weeks",
-          "note": "Per side, very light, slow."
+          "note": "Weeks 1–2: 1 set. From week 3, if the neck had no pain or stiffness the next day, change Sets to 2. Per side, very light, slow."
         },
         {
           "ex": "ring-dip",
@@ -115,7 +115,7 @@ window.STARTER_PLAN = {
         {
           "ex": "lying-neck-curl",
           "group": "b",
-          "sets": 2,
+          "sets": 1,
           "reps": [
             15,
             20
@@ -124,7 +124,7 @@ window.STARTER_PLAN = {
           "progression": true,
           "startKg": 2.5,
           "source": "Neck once a week for now (your call); 2nd weekly session after ~6 weeks; flexion = front of the neck (SCM)",
-          "note": "A few light sets as a grip break between row and shrug. Chin tucked first."
+          "note": "Weeks 1–2: 1 set. From week 3, if the neck had no pain or stiffness the next day, change Sets to 2. A few light sets as a grip break between row and shrug. Chin tucked first."
         },
         {
           "ex": "db-shrug",
@@ -157,7 +157,7 @@ window.STARTER_PLAN = {
         {
           "ex": "lying-neck-extension",
           "group": "c",
-          "sets": 2,
+          "sets": 1,
           "reps": [
             15,
             20
@@ -166,7 +166,7 @@ window.STARTER_PLAN = {
           "progression": true,
           "startKg": 5,
           "source": "Neck once a week for now (your call); 2nd weekly session after ~6 weeks; Conley 1997",
-          "note": "Very light, slow, no failure for the first 4 weeks."
+          "note": "Weeks 1–2: 1 set. From week 3, if the neck had no pain or stiffness the next day, change Sets to 2. Very light, slow, no failure for the first 4 weeks."
         },
         {
           "ex": "l-sit-hold",
@@ -184,7 +184,7 @@ window.STARTER_PLAN = {
         {
           "ex": "db-lateral-raise",
           "group": "d",
-          "sets": 3,
+          "sets": 4,
           "reps": [
             12,
             20
@@ -792,7 +792,7 @@ window.STARTER_PLAN = {
         {
           "ex": "lying-neck-curl",
           "group": "b",
-          "sets": 2,
+          "sets": 1,
           "reps": [
             15,
             20
@@ -801,7 +801,7 @@ window.STARTER_PLAN = {
           "progression": true,
           "startKg": 2.5,
           "source": "Neck once a week (no side raise, your call)",
-          "note": "Very light; grip break."
+          "note": "Weeks 1–2: 1 set. From week 3, if the neck had no pain or stiffness the next day, change Sets to 2. Very light; grip break."
         },
         {
           "ex": "db-shrug",
@@ -834,7 +834,7 @@ window.STARTER_PLAN = {
         {
           "ex": "lying-neck-extension",
           "group": "c",
-          "sets": 2,
+          "sets": 1,
           "reps": [
             15,
             20
@@ -843,7 +843,7 @@ window.STARTER_PLAN = {
           "progression": true,
           "startKg": 5,
           "source": "Neck once a week",
-          "note": "Very light."
+          "note": "Weeks 1–2: 1 set. From week 3, if the neck had no pain or stiffness the next day, change Sets to 2. Very light."
         },
         {
           "ex": "db-lateral-raise",

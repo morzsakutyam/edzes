@@ -7,6 +7,15 @@
 - 📱 "Finish" with zero ticked sets offers to discard the workout, so it doesn't appear in History (intended).
 - v1.2 asks: number of beeps (3 / 5 / 10, Settings → During the workout); 60 s rest after supersets.
 
+## v1.4.3 — plan v2.3, muscles on the home screen
+By hand:
+1. Update the app (Today → Update). A never-edited starter plan becomes "Plan v2.3" by itself; an imported or edited plan stays as it is.
+2. Today: a muscle line under the next workout and under every other workout button; muscles listed most-trained first (no numbers); D lists quads, adductors, hamstrings first; nothing runs off the screen.
+3. Settings → Training plan: "10 workouts · 45 different exercises (83 entries)".
+4. Settings → Reset to starter (only if you want it): A has lateral raise 4 sets, the three neck rows 1 set with a "Weeks 1–2" note; F neck rows 1 set.
+5. Week bars: Neck target 3, Tibialis grey (no target).
+6. H → Tuck front lever hold → ▶ Demo opens the Chris Heria video.
+
 ## v1.4.1 — fixes from the ChatGPT audit of v1.4.0 (logic 67/67, sync 23/23, browser)
 - ✅ Finishing a workout no longer saves the whole plan (current kg is read from the log): no overwrite of a plan edited on the other device.
 - ✅ A workout still in progress on the other device (synced half-way) never counts as "last time".

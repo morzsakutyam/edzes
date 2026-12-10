@@ -290,6 +290,19 @@
     return { weekNo, every, due: !deloadThisWeek && weekNo >= every, deloadThisWeek };
   }
 
+  // Muscles a workout works hard (for the Home screen: "what not to train when something is sore"):
+  // [muscle, sets] with direct sets counted 1 and indirect 0.5, 3 sets or more, most first.
+  // A tiny workout shows its top two.
+  function mainMuscles(workout) {
+    const total = {};
+    for (const it of workout.items || []) {
+      for (const [m, w] of Object.entries(exInfo(it.ex).muscles || {})) total[m] = (total[m] || 0) + (Number(it.sets) || 0) * w;
+    }
+    const sorted = Object.entries(total).sort((a, b) => b[1] - a[1]);
+    const big = sorted.filter(([, v]) => v >= 3);
+    return big.length ? big : sorted.slice(0, 2);
+  }
+
   // ---------- rotation ----------
   // A plan can carry named turns (plan.rotations: [{ name, order: [workout ids] }]); the chosen one
   // (or plan.defaultRotation) sets the order. Without them: every workout except rotation:false.
@@ -456,7 +469,7 @@
 
   window.Logic = {
     fmtKg, fmtSet, fmtTarget, exInfo, unitOf, weekKey, weekStart, historyOf, finishedSessions, setsOfSession,
-    compare, targetFor, stepUp, stepDown, weeklySets, currentKg, deloadStatus, nextWorkout, activeRotation, rotationWorkouts, sessionFeedback,
+    compare, targetFor, stepUp, stepDown, weeklySets, currentKg, deloadStatus, nextWorkout, activeRotation, rotationWorkouts, mainMuscles, sessionFeedback,
     toCSV, claudeSummary, CARDIO_NAMES, isWorking
   };
 })();

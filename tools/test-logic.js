@@ -281,5 +281,14 @@ check('CSV has a header + 3 sets + 1 cardio row', csv.trim().split('\r\n').lengt
 const txt = L.claudeSummary(28);
 check('Claude summary lists sets, bodyweight and cardio', /20×10/.test(txt) && /BW×8/.test(txt) && /\+5×6/.test(txt) && /Easy run 8.2 km/.test(txt), txt);
 
+console.log('Main muscles and plan v2.3');
+const mm = (items) => L.mainMuscles({ items }).map((x) => x.join(' ')).join();
+const mix = mm([item('db-row', 2, 8, 12), item('db-lateral-raise', 4, 8, 12), item('pull-up', 3, 6, 12)]);
+check('direct 1 + indirect 0.5, 3+ sets only, most first', mix.startsWith('lats 5,sidedelts 4,') && !mix.includes('forearms'), mix);
+check('a tiny workout still shows something', mm([item('db-lateral-raise', 1, 8, 12)]).startsWith('sidedelts 1'));
+const wA = plan.workouts.find((w) => w.id === 'A');
+check('v2.3: neck 1 set each in A and F, side raise 4 in A', plan.workouts.filter((w) => w.id === 'A' || w.id === 'F').every((w) => w.items.filter((x) => /neck/.test(x.ex)).every((x) => x.sets === 1)) && wA.items.find((x) => x.ex === 'db-lateral-raise').sets === 4);
+check('v2.3: neck target 3, no tibialis target', plan.settings.muscleTargets.neck === 3 && !('tibialis' in plan.settings.muscleTargets));
+
 console.log(`\n${n - failed}/${n} checks passed`);
 process.exit(failed ? 1 : 0);
