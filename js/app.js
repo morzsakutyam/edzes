@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.2.1';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
