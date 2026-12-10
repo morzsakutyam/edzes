@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.4.1';
+  const APP_VERSION = '1.4.2';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
@@ -1551,8 +1551,14 @@
         case 'sync-off': if (confirm('Turn off sync on this device? (Removes the token from this device; data stays.)')) { await DB.kvSet('sync', null); S.syncMsg = ''; render(); } break;
         case 'check-update': {
           const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-          if (reg) { await reg.update(); toast(reg.waiting || reg.installing ? 'Update found — reloading' : 'You have the latest version'); if (reg.waiting) { S.updateRequested = true; reg.waiting.postMessage('skip'); } }
-          else toast('No offline worker (open via https)');
+          if (!reg) { toast('No offline worker (open via https)'); break; }
+          toast('Checking…');
+          try { await reg.update(); } catch (e2) { toast('No connection — try again later'); break; }
+          // Safari can answer before the new version is downloaded: wait for it (up to 20 s).
+          const nw = reg.installing;
+          if (nw) await new Promise((res) => { const t = setTimeout(res, 20000); nw.addEventListener('statechange', () => { if (nw.state === 'installed' || nw.state === 'redundant') { clearTimeout(t); res(); } }); });
+          if (reg.waiting) { toast('Update found — reloading'); S.updateRequested = true; reg.waiting.postMessage('skip'); }
+          else toast(nw ? 'Update could not be installed — try again on Wi-Fi' : 'You have the latest version (' + APP_VERSION + ')');
           break;
         }
         case 'wipe': {
@@ -1625,7 +1631,8 @@
   // ---------------------------------------------------------------- SERVICE WORKER
   function registerSW() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-    navigator.serviceWorker.register('sw.js').then((reg) => {
+    // updateViaCache 'none': never use the browser's HTTP cache (GitHub Pages: 10 min) when looking for a new version
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
       // iOS keeps a home-screen app alive for days: look for a new version whenever it comes to the front.
       const check = () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); };
       document.addEventListener('visibilitychange', check);
