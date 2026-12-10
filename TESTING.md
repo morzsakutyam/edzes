@@ -1,5 +1,21 @@
 # Test checklist
 
+## Your iPhone results (10 Dec 2026)
+- 📱✅ Data survives, ticks, offline start, sync with GitHub, screen stays awake, exports.
+- 📱✅ Beep at the end of rest (app open). No beep with the screen locked — iPhone limit, as expected.
+- 📱⚠ Sound once stopped until the app was reopened → v1.2: the sound is rebuilt at the next tap (Start / ✓) when iOS has stuck it. Please re-check.
+- 📱 "Finish" with zero ticked sets offers to discard the workout, so it doesn't appear in History (intended).
+- v1.2 asks: number of beeps (3 / 5 / 10, Settings → During the workout); 60 s rest after supersets.
+
+## v1.2 (checked by Claude, 10 Dec 2026, browser at iPhone size + automated tests)
+- ✅ + Exercise: whole library (148) with search and last result; "superset with" joins the superset (rest moved to the new last one); "on its own" is placed after the superset, never inside it.
+- ✅ ✕ Remove (ticked sets deleted); Finish → "keep in plan?" → plan updated.
+- ✅ kg +/−: 14 → 15 → 17.5 → 15 (1 kg steps under 15 kg, 2.5 kg from 15).
+- ✅ Extra workouts X and ATG don't move the turn; a bodyweight Bulgarian split squat in X doesn't lower A's target.
+- ✅ Workouts logged with v1.1's renamed ids (w1/w2/w3) are relinked to A/B/C by name at start.
+- ✅ Workout history shows sets per muscle for that workout.
+- ✅ All 148 demo links open. Logic tests 48/48, storage + sync tests 23/23.
+
 ✅ = checked by Claude on 9 Dec 2026 in a desktop browser at iPhone size (375 × 812) and with the automated tests.
 📱 = needs the real iPhone; please tick these yourself.
 

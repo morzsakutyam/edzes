@@ -111,23 +111,51 @@
   // Rule (muscle-gain doc, "double progression"): keep the weight until every
   // working set reaches the top of the rep range, then add one load step and
   // start again at the bottom of the range.
-  function targetFor(item, plan, mode, excludeSessionId) {
+  // ---------- load steps ----------
+  // Automatic: small step (1 kg) while the weight is under the threshold (15 kg), big step (2.5 kg) from there.
+  // A fixed "step" on the plan item overrides both.
+  function stepUp(kg, item, plan) {
+    if (item && Number(item.step) > 0) return Number(item.step);
+    const st = (plan && plan.settings) || {};
+    const big = Number(st.loadStepKg) || 2.5, small = Number(st.smallLoadStepKg) || 0, below = Number(st.smallStepBelowKg) || 0;
+    return small && (Number(kg) || 0) < below ? small : big;
+  }
+  function stepDown(kg, item, plan) {
+    if (item && Number(item.step) > 0) return Number(item.step);
+    const st = (plan && plan.settings) || {};
+    const big = Number(st.loadStepKg) || 2.5, small = Number(st.smallLoadStepKg) || 0, below = Number(st.smallStepBelowKg) || 0;
+    return small && (Number(kg) || 0) <= below ? small : big;
+  }
+  const r2 = (x) => Math.round(x * 100) / 100;
+
+  // workoutId (optional): the workout the target is for. With progression off, that workout's own
+  // last session is repeated. Sessions where the exercise had progression off (e.g. the X circuit)
+  // never set the base for a progression-on target.
+  function targetFor(item, plan, mode, excludeSessionId, workoutId) {
     const ex = exInfo(item.ex);
-    const step = Number(item.step || (plan.settings && plan.settings.loadStepKg) || 2.5);
     const [rmin, rmax] = item.reps || [8, 12];
     let sets = Number(item.sets) || 3;
     if (mode === 'light' || mode === 'deload') sets = Math.max(1, Math.ceil(sets / 2));
 
     const histAll = historyOf(item.ex, excludeSessionId);
+    const progOff = (h) => (h.session.cfg || []).some((c) => c.ex === item.ex && c.progression === false);
+    let pool;
+    if (item.progression === false) {
+      const same = workoutId ? histAll.filter((h) => h.session.workoutId === workoutId) : [];
+      pool = same.length ? same : histAll;
+    } else {
+      pool = histAll.filter((h) => !progOff(h));
+    }
     // Light and deload sessions are shown as "last time" but never set the progression base.
-    const hist = histAll.filter((h) => (h.session.mode || 'normal') === 'normal');
-    const shown = histAll[0];
-    const last = hist[0] || histAll[0];
-    const res = { sets, kg: null, reps: [], hint: '', last: shown, lastText: '', ex, step, rmin, rmax };
+    const hist = pool.filter((h) => (h.session.mode || 'normal') === 'normal');
+    const shown = pool[0] || histAll[0];
+    const last = hist[0] || pool[0];
+    const res = { sets, kg: null, reps: [], hint: '', last: shown, lastText: '', ex, step: 0, rmin, rmax };
 
     const u = unitOf(ex);
     const easy = mode === 'light' ? 2 : mode === 'deload' ? 3 : 0; // reps in reserve for light / deload days
     if (!last) {
+      if (shown) res.lastText = 'Last (other workout): ' + shown.sets.map((s) => fmtSet(s, ex)).join(', ');
       res.kg = item.startKg != null && item.startKg !== '' ? Number(item.startKg) : (ex.load === 'bw' ? 0 : null);
       res.reps = Array(sets).fill(rmin);
       const rir = easy ? `stop ${easy}+ reps before failure (${mode === 'light' ? 'light day' : 'deload'})` : 'stop 0–2 reps before failure';
@@ -175,7 +203,9 @@
         res.reps = Array(sets).fill(rmax);
         res.hint = `All sets at ${rmax} s: add weight or move to a harder version.`;
       } else {
-        res.kg = lastKg + step;
+        const step = stepUp(lastKg, item, plan);
+        res.step = step;
+        res.kg = r2(lastKg + step);
         res.reps = Array(sets).fill(rmin);
         const harder = (ex.harder || []).map((h) => exInfo(h).name);
         if (ex.load === 'bw') {
@@ -192,7 +222,7 @@
     const prev = hist[1];
     const prevBelow = prev && perfSummary(prev.sets).topKg === lastKg && perfSummary(prev.sets).atTop.some((s) => Number(s.reps) < rmin);
     if (anyBelow && prevBelow && lastKg > 0) {
-      const lower = Math.max(0, Math.round((lastKg - step) * 100) / 100);
+      const lower = Math.max(0, r2(lastKg - stepDown(lastKg, item, plan)));
       if (lower < lastKg && (ex.load === 'bw' || lower > 0)) {
         res.kg = lower;
         res.reps = Array(sets).fill(rmin);
@@ -253,10 +283,13 @@
   }
 
   // ---------- rotation ----------
+  // Next workout in the turn. Extra workouts (rotation:false, e.g. X or ATG) are skipped and don't move it.
   function nextWorkout(plan) {
-    const ws = plan.workouts || [];
-    if (!ws.length) return null;
-    const last = finishedSessions()[0];
+    const all = plan.workouts || [];
+    const ws = all.filter((w) => w.rotation !== false);
+    if (!ws.length) return all[0] || null;
+    const ids = new Set(ws.map((w) => w.id));
+    const last = finishedSessions().find((s) => ids.has(s.workoutId));
     if (!last) return ws[0];
     const i = ws.findIndex((w) => w.id === last.workoutId);
     return ws[(i + 1) % ws.length] || ws[0];
@@ -300,7 +333,7 @@
       }
       if (rmax && working[0] && Number(working[0].reps) >= rmax + 5 && ex.load !== 'bw') flags.push(`First set was ${working[0].reps} reps, well over ${rmax}: go up more than one step next time.`);
       // Next target (computed with today included)
-      const next = item ? targetFor(item, plan, 'normal', null) : null;
+      const next = item ? targetFor(item, plan, 'normal', null, session.workoutId) : null;
       items.push({ ex, cmp, flags, next, working, drops: all.filter((s) => s.kind === 'drop').length });
     }
 
@@ -394,7 +427,7 @@
 
   window.Logic = {
     fmtKg, fmtSet, fmtTarget, exInfo, unitOf, weekKey, weekStart, historyOf, finishedSessions, setsOfSession,
-    compare, targetFor, weeklySets, deloadStatus, nextWorkout, sessionFeedback,
+    compare, targetFor, stepUp, stepDown, weeklySets, deloadStatus, nextWorkout, sessionFeedback,
     toCSV, claudeSummary, CARDIO_NAMES, isWorking
   };
 })();

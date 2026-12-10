@@ -1,7 +1,9 @@
 // Plan <-> Excel.
 //   node tools/plan-xlsx.js export [plan.json] [out.xlsx]   → Excel table (default: starter plan)
 //   node tools/plan-xlsx.js import in.xlsx [out.json]        → plan JSON to import in the app
-// Only the "Plan" sheet is read back. The other sheets are reference.
+// Read back: the "Plan" sheet, the "Target" column of "Weekly sets", and any exercise in
+// "Exercise library" that the app does not know yet (it becomes a custom exercise in the plan).
+// To make the Excel library the app's built-in library: node tools/library-from-xlsx.js in.xlsx
 const path = require('path');
 const fs = require('fs');
 const vm = require('vm');
@@ -59,13 +61,19 @@ async function exportXlsx(plan, out) {
     'Rest (s) = seconds of rest after that exercise. Keep it short (about 30 s) for the first exercise of a superset.',
     'Auto progression = yes: when every set reaches the top of the rep range, the app adds one load step (2.5 kg). no: it repeats last time.',
     'Start kg is optional. Leave empty and simply enter your weight the first time; after that the app calculates.',
-    'kg step is optional: the weight added when you top out (default 2.5 kg). Use e.g. 1 for small isolation moves if your dumbbells allow it.',
+    'kg step is optional. Empty = automatic: +1 kg while the weight is under 15 kg, +2.5 kg from 15 kg (settings in the app). Type a number to fix it for one exercise.',
+    'In rotation = yes: the workout is part of the A → B → C turn the app suggests. no: an extra workout you pick yourself (X, ATG). One value per workout.',
     '',
     'When done: save the file and give it back to Claude (or run: node tools/plan-xlsx.js import your-file.xlsx) → a plan file you import in the app (Settings → Import plan file).',
     '',
     'Rules from the research the app applies: weekly sets per muscle as in the longevity doc table (most big muscles ~10); sets end 0–2 reps short of failure; double progression;',
     'every 6th week a deload (half the sets, 3+ reps in reserve); after a night shift or short sleep a "Light day" (half the sets, 2 in reserve).',
-    'Weekly set counts per muscle are on the "Weekly sets" sheet (direct sets count 1, indirect 0.5, as in the longevity doc).'
+    'Weekly set counts per muscle are on the "Weekly sets" sheet (direct sets count 1, indirect 0.5, as in the longevity doc). Its Target column is read back into the app.',
+    '',
+    '"Counted in" (Exercise library) = reps or seconds. For "seconds" exercises the Reps min / Reps max columns on the Plan sheet mean seconds held per set.',
+    '"Move on when / notes" = the pass mark before moving to the harder version (in a row, perfect form). The app shows it under the exercise.',
+    'Heria method for a new skill: one perfect rep (or hold) every minute on the minute; when form breaks go to every 2 min, then drop to the next easier progression.',
+    'Timed work windows (e.g. 40 s in the leg video) are logged as reps: count the reps you do in the window.'
   ].forEach((t, i) => { const r = how.addRow([t]); if (i === 0) r.font = { bold: true, size: 14 }; r.alignment = { wrapText: true }; });
 
   // ---- Plan
@@ -83,6 +91,7 @@ async function exportXlsx(plan, out) {
     { header: 'Auto progression', key: 'prog', width: 11 },
     { header: 'Start kg (optional)', key: 'startKg', width: 11 },
     { header: 'kg step (optional)', key: 'step', width: 10 },
+    { header: 'In rotation', key: 'rot', width: 9 },
     { header: 'Load', key: 'load', width: 20 },
     { header: 'Muscles (direct)', key: 'm1', width: 24 },
     { header: 'Muscles (indirect, ½)', key: 'm2', width: 24 },
@@ -98,15 +107,16 @@ async function exportXlsx(plan, out) {
       const row = ws.addRow({
         workout: w.name, order: i + 1, group: it.group ? it.group.toUpperCase() : '', name: ex.name, ex: it.ex,
         sets: it.sets, rmin: it.reps[0], rmax: it.reps[1], rest: it.rest, prog: it.progression === false ? 'no' : 'yes',
-        startKg: it.startKg == null ? '' : it.startKg, step: it.step == null ? '' : it.step, load: LOAD_NAMES[ex.load] || ex.load, m1: musclesText(ex, 1), m2: musclesText(ex, 0.5),
-        demo: ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', note: it.note || '', src: SOURCES[w.id + ':' + it.ex] || ''
+        startKg: it.startKg == null ? '' : it.startKg, step: it.step == null ? '' : it.step, rot: w.rotation === false ? 'no' : 'yes', load: LOAD_NAMES[ex.load] || ex.load, m1: musclesText(ex, 1), m2: musclesText(ex, 0.5),
+        demo: ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', note: it.note || '', src: it.source || SOURCES[w.id + ':' + it.ex] || ''
       });
-      ['group', 'ex', 'sets', 'rmin', 'rmax', 'rest', 'prog', 'startKg', 'step', 'note'].forEach((k) => { row.getCell(k).fill = editFill; });
+      ['group', 'ex', 'sets', 'rmin', 'rmax', 'rest', 'prog', 'startKg', 'step', 'rot', 'note'].forEach((k) => { row.getCell(k).fill = editFill; });
       row.getCell('demo').font = { color: { argb: 'FF1565C0' }, underline: true };
       row.alignment = { vertical: 'top', wrapText: true };
     });
   }
-  ws.autoFilter = { from: 'A1', to: 'R1' };
+  ws.autoFilter = { from: 'A1', to: 'S1' };
+  ws.getColumn('rot').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: ['"yes,no"'] }; });
   ws.getColumn('prog').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: ['"yes,no"'] }; });
   ws.getColumn('ex').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: [`'Exercise library'!$A$2:$A$${EXERCISES.length + 1}`], showErrorMessage: true, errorTitle: 'Unknown exercise', error: 'Pick an ID from the Exercise library sheet.' }; });
 
@@ -115,7 +125,12 @@ async function exportXlsx(plan, out) {
   wk.columns = [{ header: 'Muscle', width: 22 }, { header: 'Direct sets', width: 12 }, { header: 'Indirect (½ each)', width: 16 }, { header: 'Total', width: 10 }, { header: 'Target', width: 10 }];
   wk.getRow(1).eachCell((c) => Object.assign(c, head));
   const tot = {};
-  for (const w of plan.workouts) for (const it of w.items) {
+  const extra = plan.workouts.filter((w) => w.rotation === false);
+  wk.columns = wk.columns.concat(extra.map((w) => ({ header: '+ one ' + w.name.split('·')[0].trim() + ' session', width: 14 })));
+  wk.getRow(1).eachCell((c) => Object.assign(c, head));
+  const per = (w) => { const t = {}; for (const it of w.items) { const ex = EXERCISE_BY_ID[it.ex]; if (!ex) continue; for (const [m, v] of Object.entries(ex.muscles)) t[m] = (t[m] || 0) + it.sets * v; } return t; };
+  const extraTot = extra.map(per);
+  for (const w of plan.workouts.filter((x) => x.rotation !== false)) for (const it of w.items) {
     const ex = EXERCISE_BY_ID[it.ex]; if (!ex) continue;
     for (const [m, v] of Object.entries(ex.muscles)) { tot[m] = tot[m] || { d: 0, i: 0 }; if (v === 1) tot[m].d += it.sets; else tot[m].i += it.sets; }
   }
@@ -123,24 +138,43 @@ async function exportXlsx(plan, out) {
     const t = tot[k] || { d: 0, i: 0 };
     const mt = plan.settings && plan.settings.muscleTargets;
     const target = mt ? (mt[k] || '') : ((plan.settings && plan.settings.weeklySetTarget) || 10);
-    const r = wk.addRow([name, t.d, t.i, t.d + t.i / 2, target]);
+    const r = wk.addRow([name, t.d, t.i, t.d + t.i / 2, target, ...extraTot.map((x) => x[k] || 0)]);
     if (target && t.d + t.i / 2 < target * 0.8) r.getCell(4).font = { color: { argb: 'FFC62828' }, bold: true };
   }
   wk.addRow([]);
-  wk.addRow(['Per week = one round of all workouts. Calculated from this starter plan when the file was made; it does not update when you edit the Plan sheet.']);
+  wk.addRow(['Per week = one round of the workouts in rotation. Extra columns: sets added by one session of each extra workout. Calculated when the file was made; it does not update when you edit the Plan sheet. Edit the Target column freely (empty = no target).']);
 
   // ---- Library
   const lib = wb.addWorksheet('Exercise library', { views: [{ state: 'frozen', ySplit: 1 }] });
-  lib.columns = [{ header: 'Exercise ID', width: 26 }, { header: 'Name', width: 36 }, { header: 'Where', width: 8 }, { header: 'Load', width: 22 }, { header: 'Per side', width: 9 }, { header: 'Muscles (direct)', width: 26 }, { header: 'Muscles (indirect)', width: 26 }, { header: 'Harder version', width: 26 }, { header: 'Demo', width: 14 }];
+  lib.columns = [{ header: 'Exercise ID', width: 26 }, { header: 'Name', width: 36 }, { header: 'Where', width: 8 }, { header: 'Load', width: 22 }, { header: 'Per side', width: 9 }, { header: 'Muscles (direct)', width: 26 }, { header: 'Muscles (indirect)', width: 26 }, { header: 'Harder version', width: 26 }, { header: 'Demo', width: 14 }, { header: 'Counted in', width: 10 }, { header: 'Move on when / notes', width: 60 }];
   lib.getRow(1).eachCell((c) => Object.assign(c, head));
-  for (const ex of EXERCISES) {
-    const r = lib.addRow([ex.id, ex.name, ex.place, LOAD_NAMES[ex.load] || ex.load, ex.perSide ? 'yes' : '', musclesText(ex, 1), musclesText(ex, 0.5), (ex.harder || []).join(', '), ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '']);
+  for (const ex of EXERCISES.concat(plan.customExercises || []).filter((e) => !e.hidden)) {
+    const r = lib.addRow([ex.id, ex.name, ex.place, LOAD_NAMES[ex.load] || ex.load, ex.perSide ? 'yes' : '', musclesText(ex, 1), musclesText(ex, 0.5), (ex.harder || []).join(', '), ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', ex.mode === 'time' ? 'seconds' : 'reps', ex.tip || '']);
     r.getCell(9).font = { color: { argb: 'FF1565C0' }, underline: true };
   }
-  lib.autoFilter = { from: 'A1', to: 'I1' };
+  lib.autoFilter = { from: 'A1', to: 'K1' };
 
   await wb.xlsx.writeFile(out);
   console.log('wrote', out);
+}
+
+async function readCustomExercises(wb) {
+  const ws = wb.getWorksheet('Exercise library');
+  const out = {};
+  if (!ws) return out;
+  const hdr = {};
+  ws.getRow(1).eachCell((c, n) => { hdr[String(c.value).trim().toLowerCase()] = n; });
+  const BY = Object.fromEntries(Object.entries(MUSCLES).map(([k, v]) => [v.toLowerCase(), k]));
+  const LOAD = Object.fromEntries(Object.entries(LOAD_NAMES).map(([k, v]) => [v.toLowerCase(), k]));
+  const get = (row, h) => { const n = hdr[h]; if (!n) return ''; const v = row.getCell(n).value; return v && typeof v === 'object' ? (v.hyperlink || v.text || v.result || '') : (v == null ? '' : String(v).trim()); };
+  ws.eachRow((row, n) => {
+    const id = get(row, 'exercise id');
+    if (n === 1 || !id || EXERCISE_BY_ID[id]) return;
+    const m = {};
+    for (const [col, w] of [['muscles (direct)', 1], ['muscles (indirect)', 0.5]]) String(get(row, col)).split(',').map((x) => BY[x.trim().toLowerCase()]).filter(Boolean).forEach((k) => { if (!(k in m)) m[k] = w; });
+    out[id] = { id, name: get(row, 'name') || id, muscles: m, load: LOAD[get(row, 'load').toLowerCase()] || 'db', perSide: /^y/i.test(get(row, 'per side')), mode: /^sec/i.test(get(row, 'counted in')) ? 'time' : undefined, place: get(row, 'where') || 'both', harder: get(row, 'harder version').split(',').map((x) => x.trim()).filter(Boolean), demo: get(row, 'demo'), tip: get(row, 'move on when / notes') || undefined };
+  });
+  return out;
 }
 
 async function importXlsx(file, out) {
@@ -153,13 +187,20 @@ async function importXlsx(file, out) {
   const val = (row, h) => { const c = row.getCell(hdr[h]); const v = c.value; return v && typeof v === 'object' && 'result' in v ? v.result : v && typeof v === 'object' && 'text' in v ? v.text : v; };
   const workouts = [];
   const errors = [];
+  // exercises in the library sheet that the app doesn't know yet → custom exercises
+  const custom = await readCustomExercises(wb);
   ws.eachRow((row, n) => {
     if (n === 1) return;
     const wname = val(row, 'Workout'); const exId = val(row, 'Exercise ID');
     if (!wname || !exId) return;
-    if (!EXERCISE_BY_ID[String(exId).trim()]) errors.push(`Row ${n}: unknown Exercise ID "${exId}"`);
+    if (!EXERCISE_BY_ID[String(exId).trim()] && !custom[String(exId).trim()]) errors.push(`Row ${n}: unknown Exercise ID "${exId}" (not in the app or the Exercise library sheet)`);
     let w = workouts.find((x) => x.name === String(wname).trim());
-    if (!w) { w = { id: String.fromCharCode(65 + workouts.length), name: String(wname).trim(), items: [], _o: [] }; workouts.push(w); }
+    if (!w) {
+      const nm = String(wname).trim(), letter = nm.split('·')[0].trim();
+      w = { id: /^[A-Za-z0-9]{1,6}$/.test(letter) && !workouts.some((x) => x.id === letter) ? letter : 'w' + (workouts.length + 1), name: nm, items: [], _o: [] };
+      workouts.push(w);
+    }
+    if (hdr['In rotation'] && /^n/i.test(String(val(row, 'In rotation') || ''))) w.rotation = false;
     const sk = val(row, 'Start kg (optional)');
     const st = hdr['kg step (optional)'] ? val(row, 'kg step (optional)') : '';
     w.items.push({
@@ -167,13 +208,30 @@ async function importXlsx(file, out) {
       sets: Number(val(row, 'Sets')) || 3, reps: [Number(val(row, 'Reps min')) || 8, Number(val(row, 'Reps max')) || 12],
       rest: Number(val(row, 'Rest (s)')) || 90, progression: String(val(row, 'Auto progression') || 'yes').toLowerCase().startsWith('y'),
       startKg: sk === '' || sk == null ? undefined : Number(sk),
-      step: st === '' || st == null || !(Number(st) > 0) ? undefined : Number(st), note: val(row, 'Note / cue') ? String(val(row, 'Note / cue')) : ''
+      step: st === '' || st == null || !(Number(st) > 0) ? undefined : Number(st),
+      source: hdr['Source'] && val(row, 'Source') ? String(val(row, 'Source')) : undefined, note: val(row, 'Note / cue') ? String(val(row, 'Note / cue')) : ''
     });
     w._o.push(Number(val(row, 'Order')) || w._o.length + 1);
   });
   if (errors.length) throw new Error(errors.join('\n'));
   for (const w of workouts) { const idx = w.items.map((_, i) => i).sort((a, b) => w._o[a] - w._o[b]); w.items = idx.map((i) => w.items[i]); delete w._o; }
-  const plan = { format: 'edzes-plan', version: 1, id: 'plan-' + new Date().toISOString().slice(0, 10), name: 'My plan (' + new Date().toISOString().slice(0, 10) + ')', starter: false, settings: STARTER_PLAN.settings, warmup: STARTER_PLAN.warmup, workouts };
+  if (!hdr['In rotation']) { // older sheet without the column: X and ATG style extras are described in Read me
+    const rm = wb.getWorksheet('Read me');
+    let txt = ''; if (rm) rm.eachRow((r) => { txt += ' ' + (r.getCell(1).value || ''); });
+    const m = txt.match(/Workouts? ([^.]*?) (?:is|are) separate from/i);
+    if (m) for (const w of workouts) { const letter = w.name.split('·')[0].trim(); if (new RegExp('\\b' + letter.replace(/[^A-Za-z0-9]/g, '') + '\\b').test(m[1])) w.rotation = false; }
+  }
+  const settings = JSON.parse(JSON.stringify(STARTER_PLAN.settings));
+  const wk = wb.getWorksheet('Weekly sets');
+  if (wk) {
+    const BY = Object.fromEntries(Object.entries(MUSCLES).map(([k, v]) => [v.toLowerCase(), k]));
+    const mt = {};
+    wk.eachRow((r, n) => { if (n === 1) return; const k = BY[String(r.getCell(1).value || '').trim().toLowerCase()]; const t = Number(r.getCell(5).value); if (k && t > 0) mt[k] = t; });
+    if (Object.keys(mt).length) settings.muscleTargets = mt;
+  }
+  const used = new Set(workouts.flatMap((w) => w.items.map((i) => i.ex)));
+  const customExercises = Object.values(custom).filter((e) => used.has(e.id) || true);
+  const plan = { format: 'edzes-plan', version: 1, id: 'plan-' + new Date().toISOString().slice(0, 10), name: 'My plan (' + new Date().toISOString().slice(0, 10) + ')', starter: false, settings, warmup: STARTER_PLAN.warmup, customExercises, workouts };
   fs.writeFileSync(out, JSON.stringify(plan, null, 2));
   console.log('wrote', out, '-', workouts.length, 'workouts,', workouts.reduce((a, w) => a + w.items.length, 0), 'exercises');
 }

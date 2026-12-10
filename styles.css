@@ -142,3 +142,12 @@ svg.chart { width: 100%; height: auto; display: block; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .starter { border: 1px dashed var(--warn); color: var(--warn); border-radius: 10px; padding: 6px 10px; font-size: 13px; margin-top: 8px; }
+
+/* exercise picker (add exercise during a workout) */
+.picklist { max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
+.pickgroup .ghead { margin: 10px 0 4px; }
+.pick { display: block; width: 100%; text-align: left; min-height: 48px; margin: 4px 0; padding: 8px 12px; }
+.pick .small { font-weight: 400; margin-top: 2px; }
+details.hint summary { cursor: pointer; color: var(--muted); }
+details.hint[open] { color: var(--text); }
+.seg button[disabled] { opacity: .4; }

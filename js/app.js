@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
@@ -10,7 +10,7 @@
   const fmtDateY = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const fmtTime = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-  const DEFAULT_SETTINGS = { perExerciseFeedback: false, askRir: false, timerSound: true, wakeLock: true, autoTimer: true, updatedAt: 1 };
+  const DEFAULT_SETTINGS = { perExerciseFeedback: false, askRir: false, timerSound: true, wakeLock: true, autoTimer: true, beepCount: 10, updatedAt: 1 };
 
   const S = {
     view: 'home', param: null, plan: null, settings: null, active: null,
@@ -34,6 +34,13 @@
       S.plan.updatedAt = 1;
       await DB.kvSet('plan', S.plan);
     }
+    // v1.1 renamed workout ids A/B/C to w1/w2/w3: relink sessions to the plan's workout with the same name.
+    try {
+      const byName = new Map(S.plan.workouts.map((w) => [w.name, w.id]));
+      const ids = new Set(S.plan.workouts.map((w) => w.id));
+      const fix = DB.all('session').filter((x) => !ids.has(x.workoutId) && byName.has(x.workoutName)).map((x) => Object.assign(x, { workoutId: byName.get(x.workoutName) }));
+      if (fix.length) await DB.putMany(fix);
+    } catch (e) { console.error(e); }
     S.settings = Object.assign({}, DEFAULT_SETTINGS, DB.kvGet('settings', {}));
     S.active = DB.kvGet('active', null);
     registerCustomExercises();
@@ -45,7 +52,7 @@
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { requestWakeLock(); autoSync(); if (S.timer) updateTimerEl(); }
+      if (document.visibilityState === 'visible') { requestWakeLock(); autoSync(); if (S.timer) updateTimerEl(); checkAudio(); }
     });
     window.addEventListener('online', autoSync);
     autoSync();
@@ -244,10 +251,15 @@
         <button class="primary block" data-act="start" data-v="${esc(next.id)}">Start ${esc(next.name.split('·')[0].trim())}</button>
         ${plan.starter ? `<div class="starter">Starter plan from the research (A/B/C). Edit it any time in Settings → Plan.</div>` : ''}
       </div>`;
-      const others = plan.workouts.filter((w) => w.id !== next.id);
+      const others = plan.workouts.filter((w) => w.id !== next.id && w.rotation !== false);
+      const extras = plan.workouts.filter((w) => w.id !== next.id && w.rotation === false);
       if (others.length) {
         h += `<div class="muted small" style="margin-top:6px">Or pick another workout</div><div class="otherw" style="margin-top:6px">` +
           others.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}</button>`).join('') + `</div>`;
+      }
+      if (extras.length) {
+        h += `<div class="muted small" style="margin-top:10px">Extra workouts (don't change the A → B → C turn)</div><div class="otherw" style="margin-top:6px">` +
+          extras.map((w) => `<button data-act="start" data-v="${esc(w.id)}">${esc(w.name)}</button>`).join('') + `</div>`;
       }
     }
     h += `<div class="card"><div class="row"><b>This week</b><span class="spacer"></span><button class="small" data-act="cardio-new">+ Cardio</button></div>
@@ -260,8 +272,14 @@
     return h;
   }
 
-  function muscleBars() {
-    const ws = L.weeklySets();
+  function muscleBars(counts, title) {
+    const ws = counts || L.weeklySets();
+    if (counts) { // one workout: plain bars, no weekly targets
+      const ent = Object.entries(window.MUSCLES).filter(([k]) => ws[k]);
+      if (!ent.length) return '';
+      const mx = Math.max(...ent.map(([k]) => ws[k]));
+      return `<div class="bars" style="margin-top:8px">` + ent.map(([k, name]) => `<div class="b"><span>${esc(name)}</span><span class="track"><span class="fill" style="width:${(ws[k] / mx) * 100}%"></span></span><span>${Math.round(ws[k] * 10) / 10}</span></div>`).join('') + `<div class="small muted">${esc(title || '')}</div></div>`;
+    }
     const st = S.plan.settings || {};
     const flat = Number(st.weeklySetTarget || 10);
     const mt = st.muscleTargets; // per-muscle targets from the plan (research table); else one number for all
@@ -283,7 +301,7 @@
     const sess = await DB.put({ type: 'session', workoutId: w.id, workoutName: w.name, planId: S.plan.id, mode, startedAt: Date.now(), endedAt: null, note: '' });
     const tags = groupTags(w.items);
     const items = w.items.map((it, idx) => {
-      const t = L.targetFor(it, S.plan, mode, sess.id);
+      const t = L.targetFor(it, S.plan, mode, sess.id, w.id);
       const rows = Array.from({ length: t.sets }, (_, i) => ({ n: i + 1, kg: t.kg, reps: t.reps[i], kind: 'normal', setId: null, rir: null }));
       return { idx, ex: it.ex, group: it.group || null, tag: tags[idx], rest: Number(it.rest) || 90, rmin: it.reps[0], rmax: it.reps[1], plannedSets: Number(it.sets) || 3, progression: it.progression !== false, step: it.step, note: it.note || '', hint: t.hint, lastText: t.lastText, rows, exNote: '' };
     });
@@ -294,6 +312,132 @@
   }
 
   async function saveActive() { await DB.kvSet('active', S.active); }
+
+  // Re-number items after adding/removing; keeps ticked sets' order in step.
+  async function reindexActive() {
+    const a = S.active;
+    const tags = groupTags(a.items);
+    const moved = [];
+    a.items.forEach((it, k) => {
+      if (it.idx !== k) it.rows.forEach((r) => { if (r.setId) { const rec = DB.get(r.setId); if (rec) { rec.order = k; moved.push(rec); } } });
+      it.idx = k; it.tag = tags[k];
+    });
+    if (moved.length) await DB.putMany(moved);
+  }
+
+  // Settings for an exercise added during a workout: copied from the plan if it is used there.
+  function planItemFor(exId) {
+    for (const w of S.plan.workouts) { const it = w.items.find((x) => x.ex === exId); if (it) return it; }
+    const ex = L.exInfo(exId);
+    return { ex: exId, sets: 3, reps: ex.mode === 'time' ? [20, 40] : [8, 12], rest: 60, progression: true, note: '' };
+  }
+
+  // Last working sets per exercise (for the picker), one pass over the log.
+  function lastByExercise() {
+    const sess = new Map(L.finishedSessions().map((x) => [x.id, x]));
+    const best = new Map();
+    for (const st of DB.all('set')) {
+      if (!L.isWorking(st) || !sess.has(st.sessionId)) continue;
+      const t = sess.get(st.sessionId).startedAt;
+      const cur = best.get(st.ex);
+      if (!cur || t > cur.t) best.set(st.ex, { t, sid: st.sessionId, sets: [st] });
+      else if (cur.sid === st.sessionId) cur.sets.push(st);
+    }
+    return best;
+  }
+
+  function exPicker(afterIdx) {
+    const a = S.active, base = a.items[afterIdx];
+    const blockLen = base.group ? a.items.filter((x) => x.group === base.group).length : 1;
+    const canSuper = blockLen < 3;
+    if (S.pickMode !== 'super' || !canSuper) S.pickMode = 'own';
+    const last = lastByExercise();
+    const inPlan = new Set(S.plan.workouts.flatMap((w) => w.items.map((x) => x.ex)));
+    const groups = {};
+    for (const e of window.EXERCISES) {
+      if (e.hidden) continue;
+      const primary = Object.entries(e.muscles || {}).find(([, w]) => w === 1);
+      const g = primary ? window.MUSCLES[primary[0]] : 'Other';
+      (groups[g] = groups[g] || []).push(e);
+    }
+    const row = (e) => {
+      const l = last.get(e.id);
+      const sub = l ? 'Last: ' + l.sets.sort((x, y) => x.n - y.n).map((x) => L.fmtSet(x, e)).join(', ') : (inPlan.has(e.id) ? 'In your plan' : '');
+      return `<button class="pick" data-act="ex-pick" data-i="${afterIdx}" data-v="${esc(e.id)}" data-name="${esc((e.name + ' ' + e.id).toLowerCase())}"><b>${esc(e.name)}</b>${e.place === 'gym' ? ' <span class="muted small">gym</span>' : ''}${sub ? `<div class="small muted">${esc(sub)}</div>` : ''}</button>`;
+    };
+    openSheet(`<h2 style="margin-top:0">Add exercise</h2>
+      <div class="seg" style="margin-bottom:8px">
+        <button class="${S.pickMode === 'own' ? 'on' : ''}" data-act="pick-mode" data-i="${afterIdx}" data-v="own">On its own</button>
+        <button class="${S.pickMode === 'super' ? 'on' : ''}" data-act="pick-mode" data-i="${afterIdx}" data-v="super" ${canSuper ? '' : 'disabled'}>Superset with ${esc(L.exInfo(base.ex).name.split(' (')[0])}</button>
+      </div>
+      <input id="pick-q" placeholder="Search…" autocomplete="off" style="width:100%;margin-bottom:8px">
+      <div class="picklist">${Object.entries(groups).map(([g, list]) => `<div class="pickgroup"><div class="ghead">${esc(g)}</div>${list.map(row).join('')}</div>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><span class="small muted">Today only — at Finish you can keep it in the plan.</span><span class="spacer"></span><button data-act="sheet-close">Cancel</button></div>`);
+    const q = $('#pick-q');
+    q.addEventListener('input', () => {
+      const v = q.value.trim().toLowerCase();
+      document.querySelectorAll('#modal .pick').forEach((b) => { b.style.display = !v || b.dataset.name.includes(v) ? '' : 'none'; });
+      document.querySelectorAll('#modal .pickgroup').forEach((g) => { g.style.display = [...g.querySelectorAll('.pick')].some((b) => b.style.display !== 'none') ? '' : 'none'; });
+    });
+  }
+
+  async function addExercise(afterIdx, exId, superset) {
+    const a = S.active, base = a.items[afterIdx];
+    const pi = planItemFor(exId);
+    const nu = { ex: exId, group: null, rest: Number(pi.rest) || 60, rmin: pi.reps[0], rmax: pi.reps[1], plannedSets: Number(pi.sets) || 3, progression: pi.progression !== false, step: pi.step, note: pi.note || '', exNote: '', added: true };
+    let at = afterIdx + 1;
+    if (superset) {
+      if (!base.group) { const used = new Set(a.items.map((x) => x.group)); base.group = 'abcdefghijklmnop'.split('').find((l) => !used.has(l)); }
+      nu.group = base.group;
+      const next = a.items[afterIdx + 1];
+      if (!next || next.group !== base.group) { nu.rest = base.rest; base.rest = 30; } // new one is now last of the superset
+      else nu.rest = 30;
+    } else if (base.group) {
+      while (at < a.items.length && a.items[at].group === base.group) at++; // don't split a superset
+    }
+    const t = L.targetFor({ ex: exId, sets: nu.plannedSets, reps: [nu.rmin, nu.rmax], progression: nu.progression, step: nu.step, startKg: pi.startKg }, S.plan, a.mode, a.sessionId, a.workoutId);
+    nu.hint = t.hint; nu.lastText = t.lastText;
+    nu.rows = Array.from({ length: t.sets }, (_, k) => ({ n: k + 1, kg: t.kg, reps: t.reps[k], kind: 'normal', setId: null, rir: null }));
+    a.items.splice(at, 0, nu);
+    a.changed = true;
+    await reindexActive(); await saveActive();
+    render();
+    const el = document.getElementById('ex-' + at); if (el) el.scrollIntoView({ block: 'center' });
+  }
+
+  async function removeExercise(i) {
+    const a = S.active, it = a.items[i];
+    const ticked = it.rows.filter((r) => r.setId);
+    if (!confirm(`Remove ${L.exInfo(it.ex).name} from today's workout?${ticked.length ? ` Its ${ticked.length} ticked set${ticked.length > 1 ? 's' : ''} will be deleted.` : ''}`)) return;
+    if (ticked.length) await DB.putMany(ticked.map((r) => Object.assign(DB.get(r.setId), { deleted: true })));
+    const prev = a.items[i - 1], next = a.items[i + 1];
+    if (it.group && prev && prev.group === it.group && !(next && next.group === it.group)) prev.rest = it.rest; // it was last of a superset
+    a.items.splice(i, 1);
+    a.changed = true;
+    await reindexActive(); await saveActive();
+    render();
+  }
+
+  // At Finish: the changed exercise list can replace the workout in the plan.
+  async function saveChangesToPlan() {
+    const a = S.active;
+    const plan = clone(S.plan);
+    const w = plan.workouts.find((x) => x.id === a.workoutId);
+    if (!w) return;
+    const old = new Map(w.items.map((x) => [x.ex, x]));
+    w.items = a.items.map((it) => {
+      const o = old.get(it.origEx || it.ex) || {};
+      const item = { ex: it.origEx || it.ex, sets: it.plannedSets, reps: [it.rmin, it.rmax], rest: it.rest, progression: it.progression !== false, note: it.note || '' };
+      if (it.group) item.group = it.group;
+      if (it.step) item.step = it.step;
+      if (o.startKg != null) item.startKg = o.startKg;
+      if (o.source) item.source = o.source;
+      return item;
+    });
+    const p = validatePlan(plan);
+    p.starter = false;
+    await savePlan(p);
+  }
 
   function viewWorkout() {
     const a = S.active;
@@ -330,6 +474,7 @@
     if (it.lastText) h += `<div class="hint">${esc(it.lastText)}</div>`;
     if (it.hint) h += `<div class="hint"><b>${esc(it.hint)}</b></div>`;
     if (it.note) h += `<div class="hint">${esc(it.note)}</div>`;
+    if (ex.tip) h += `<details class="hint"><summary>🎯 Move on when / tips</summary>${esc(ex.tip)}</details>`;
     h += `<div class="lbls"><span>set</span><span>${kgLabel}</span><span>${u}</span><span></span></div>`;
     it.rows.forEach((r, ri) => {
       const done = !!r.setId;
@@ -349,6 +494,8 @@
       <button class="small" data-act="adddrop">+ Drop set</button>
       <button class="small" data-act="exnote">${it.exNote ? '📝 Note ✓' : '📝 Note'}</button>
       ${ex.harder && ex.harder.length ? `<button class="small" data-act="swap">⇄ Variation</button>` : ''}
+      <button class="small" data-act="ex-add">+ Exercise</button>
+      <button class="small ghost" data-act="ex-remove" aria-label="Remove this exercise from today's workout">✕ Remove</button>
     </div>`;
     if (it.exNote) h += `<div class="hint">Note: ${esc(it.exNote)}</div>`;
     if (S.settings.perExerciseFeedback) {
@@ -370,11 +517,10 @@
     const it = S.active.items[i];
     const row = it.rows[r];
     const ex = L.exInfo(it.ex);
-    const step = Number(it.step) || Number((S.plan.settings && S.plan.settings.loadStepKg) || 2.5);
     const repStep = ex.mode === 'time' ? 5 : 1;
     if (act === 'kg+' || act === 'kg-') {
       const cur = Number(row.kg) || 0;
-      let v = act === 'kg+' ? cur + step : cur - step;
+      let v = act === 'kg+' ? cur + L.stepUp(cur, it, S.plan) : cur - L.stepDown(cur, it, S.plan);
       if (v < 0) v = 0;
       setKg(it, r, Math.round(v * 100) / 100);
     } else if (act === 'reps+' || act === 'reps-') {
@@ -455,6 +601,9 @@
     const notes = {};
     a.items.forEach((it) => { if (it.exNote) notes[it.ex] = (notes[it.ex] ? notes[it.ex] + '; ' : '') + it.exNote; });
     sess.exNotes = notes;
+    if (a.changed && workoutById(a.workoutId) && confirm(`You added or removed exercises. Keep this exercise list in the plan for "${a.workoutName}"?\n\nOK = change the plan · Cancel = today only`)) {
+      try { await saveChangesToPlan(); toast('Plan updated'); } catch (e) { alert(e.message); }
+    }
     sess.cfg = a.items.map((it) => ({ ex: it.ex, sets: it.plannedSets || it.rows.filter((r) => r.kind === 'normal').length, reps: [it.rmin, it.rmax], progression: it.progression !== false, step: it.step }));
     await DB.put(sess);
     S.active = null;
@@ -480,14 +629,32 @@
   // ---------------------------------------------------------------- TIMER
   let timerInt = null, audioCtx = null, wakeLock = null;
 
+  // iPhone: sound can only be switched on inside a tap. After a call, Siri or the app being in the
+  // background, the audio context can get stuck ("interrupted"/"suspended"); then it is rebuilt at
+  // the next tap (Start, ✓) instead of staying silent until the app is reopened.
   function unlockAudio() {
     try {
+      if (audioCtx && (audioCtx.state === 'closed' || audioCtx.state === 'interrupted' || audioCtx._stuck)) {
+        try { audioCtx.close(); } catch (e) { /* ignore */ }
+        audioCtx = null;
+      }
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state !== 'running') { const p = audioCtx.resume(); if (p && p.catch) p.catch(() => {}); }
+      const ctx = audioCtx;
+      if (ctx.state !== 'running') {
+        const p = ctx.resume(); if (p && p.catch) p.catch(() => {});
+        setTimeout(() => { if (ctx.state !== 'running') ctx._stuck = true; }, 600);
+      }
       // A silent 1-sample buffer: iOS only really unlocks audio once something is played in a tap.
-      const b = audioCtx.createBuffer(1, 1, 22050), src = audioCtx.createBufferSource();
-      src.buffer = b; src.connect(audioCtx.destination); src.start(0);
-    } catch (e) { /* ignore */ }
+      const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource();
+      src.buffer = b; src.connect(ctx.destination); src.start(0);
+    } catch (e) { audioCtx = null; }
+  }
+  function checkAudio() {
+    if (!audioCtx) return;
+    if (audioCtx.state !== 'running') {
+      const ctx = audioCtx, p = ctx.resume(); if (p && p.catch) p.catch(() => {});
+      setTimeout(() => { if (ctx.state !== 'running') ctx._stuck = true; }, 600);
+    }
   }
 
   function beep() {
@@ -495,7 +662,8 @@
     try {
       if (audioCtx.state !== 'running') { const p = audioCtx.resume(); if (p && p.catch) p.catch(() => {}); } // e.g. "interrupted" after a call
       const t0 = audioCtx.currentTime;
-      [0, 0.25, 0.5].forEach((d) => {
+      const n = Math.max(1, Math.min(20, Number(S.settings.beepCount) || 10));
+      Array.from({ length: n }, (_, k) => k * 0.3).forEach((d) => {
         const o = audioCtx.createOscillator(), g = audioCtx.createGain();
         o.frequency.value = 880; o.type = 'sine';
         g.gain.setValueAtTime(0.0001, t0 + d);
@@ -505,7 +673,7 @@
         o.start(t0 + d); o.stop(t0 + d + 0.2);
       });
     } catch (e) { /* ignore */ }
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
   }
 
   function startTimer(sec) {
@@ -635,6 +803,10 @@
     h += `<div class="card"><table class="t"><tr><th>Exercise</th><th>Set</th><th>kg</th><th>Reps</th></tr>` +
       sets.map((x) => `<tr data-act="edit-set" data-v="${esc(x.id)}"><td>${esc(L.exInfo(x.ex).name)}</td><td>${esc(x.kind === 'normal' ? x.n : x.kind === 'warmup' ? 'WU' : 'drop')}</td><td>${esc(L.fmtKg(x.kg))}</td><td>${esc(x.reps)}${L.exInfo(x.ex).mode === 'time' ? ' s' : ''}</td></tr>`).join('') +
       `</table><div class="small muted" style="margin-top:6px">Tap a set to correct it.</div></div>`;
+    const mc = {};
+    sets.filter(L.isWorking).forEach((x) => Object.entries(L.exInfo(x.ex).muscles || {}).forEach(([m, w]) => { mc[m] = (mc[m] || 0) + w; }));
+    const mb = muscleBars(mc, 'Working sets in this workout (direct 1, indirect 0.5).');
+    if (mb) h += `<details class="card"><summary><b>Sets per muscle</b></summary>${mb}</details>`;
     if (s.exNotes && Object.keys(s.exNotes).length) h += `<div class="card small">` + Object.entries(s.exNotes).map(([k, v]) => `<div><b>${esc(L.exInfo(k).name)}:</b> ${esc(v)}</div>`).join('') + `</div>`;
     h += `<div class="row"><button data-act="open-summary" data-v="${esc(id)}">Feedback</button><span class="spacer"></span><button class="danger small" data-act="del-session" data-v="${esc(id)}">Delete workout</button></div></div>`;
     return h;
@@ -705,6 +877,7 @@
       <div class="card tight">
         ${sw('autoTimer', 'Start rest timer when a set is ticked')}
         ${sw('timerSound', 'Beep when rest is over', 'Only while the screen is on (iPhone limit).')}
+        <div class="row" style="padding:8px 0"><span style="flex:1">Beeps at the end of rest</span><div class="seg" style="width:auto">${[3, 5, 10].map((n) => `<button class="${Number(st.beepCount || 10) === n ? 'on' : ''}" data-act="beeps" data-v="${n}">${n}</button>`).join('')}</div></div>
         ${sw('wakeLock', 'Keep screen awake during a workout', 'Needs iOS 18.4 or newer for home-screen apps.')}
         ${sw('perExerciseFeedback', 'Feedback after each exercise', 'Off: feedback only at the end of the workout.')}
         ${sw('askRir', 'Ask reps in reserve (RIR)', 'Optional 0–4 buttons after each set.')}
@@ -762,6 +935,7 @@
   function exOptions(selected) {
     const groups = {};
     for (const e of window.EXERCISES) {
+      if (e.hidden && e.id !== selected) continue;
       const primary = Object.entries(e.muscles || {}).find(([, w]) => w === 1);
       const g = primary ? window.MUSCLES[primary[0]] : 'Other';
       (groups[g] = groups[g] || []).push(e);
@@ -774,14 +948,17 @@
     let h = `<div class="wrap"><div class="row"><button class="small ghost" data-act="plan-cancel">‹ Cancel</button><span class="spacer"></span><button class="primary" data-act="plan-save">Save plan</button></div>
       <label class="field"><span>Plan name</span><input data-f="pl" data-k="name" value="${esc(d.name)}"></label>
       <div class="grid3">
-        <label class="field"><span>Load step (kg)</span><input inputmode="decimal" data-f="pls" data-k="loadStepKg" value="${esc(d.settings.loadStepKg)}"></label>
+        <label class="field"><span>Step (kg)</span><input inputmode="decimal" data-f="pls" data-k="loadStepKg" value="${esc(d.settings.loadStepKg)}"></label>
+        <label class="field"><span>Small step (kg)</span><input inputmode="decimal" data-f="pls" data-k="smallLoadStepKg" value="${esc(d.settings.smallLoadStepKg || '')}"></label>
+        <label class="field"><span>…below (kg)</span><input inputmode="decimal" data-f="pls" data-k="smallStepBelowKg" value="${esc(d.settings.smallStepBelowKg || '')}"></label>
         <label class="field"><span>Deload every (weeks)</span><input inputmode="numeric" data-f="pls" data-k="deloadEveryWeeks" value="${esc(d.settings.deloadEveryWeeks)}"></label>
         <label class="field"><span>Sets/muscle/week</span><input inputmode="numeric" data-f="pls" data-k="weeklySetTarget" value="${esc(d.settings.weeklySetTarget)}"></label>
       </div>
       <label class="field"><span>Warm-up</span><input data-f="pl" data-k="warmup" value="${esc(d.warmup || '')}"></label>
       <div class="small muted">Same superset letter on neighbouring exercises = superset (2) or tri-set (3). Rest = seconds after that exercise (keep it short for the first one of a superset).</div>`;
     d.workouts.forEach((w, wi) => {
-      h += `<div class="card"><div class="row"><input data-f="w" data-w="${wi}" data-k="name" value="${esc(w.name)}" style="font-weight:700"><button class="small danger" data-act="w-del" data-w="${wi}">Delete</button></div>`;
+      h += `<div class="card"><div class="row"><input data-f="w" data-w="${wi}" data-k="name" value="${esc(w.name)}" style="font-weight:700"><button class="small danger" data-act="w-del" data-w="${wi}">Delete</button></div>
+        <label class="switch"><span class="small">In the A → B → C turn<div class="small muted">Off = extra workout you pick yourself (like X or ATG)</div></span><input type="checkbox" data-f="wrot" data-w="${wi}" ${w.rotation !== false ? 'checked' : ''}></label>`;
       w.items.forEach((it, ii) => {
         h += `<div class="edititem">
           <div class="row"><select data-f="it" data-w="${wi}" data-i="${ii}" data-k="ex">${exOptions(it.ex)}</select></div>
@@ -824,6 +1001,7 @@
         perSide: !!c.perSide, mode: c.mode === 'time' ? 'time' : undefined,
         place: ['home', 'gym', 'both'].includes(c.place) ? c.place : 'both',
         harder: Array.isArray(c.harder) ? c.harder.filter((h) => ID.test(String(h))) : [],
+        tip: c.tip ? txt(c.tip, 500) : undefined,
         demo: /^https?:\/\//i.test(String(c.demo || '')) ? String(c.demo).slice(0, 400) : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' exercise form')
       });
     }
@@ -838,6 +1016,8 @@
       warmup: txt(p.warmup, 500),
       settings: {
         loadStepKg: n(st.loadStepKg, 2.5, 0.25, 20),
+        smallLoadStepKg: st.smallLoadStepKg ? n(st.smallLoadStepKg, 1, 0.25, 20) : undefined,
+        smallStepBelowKg: st.smallStepBelowKg ? n(st.smallStepBelowKg, 15, 0, 500) : undefined,
         deloadEveryWeeks: Math.round(n(st.deloadEveryWeeks, 6, 2, 20)),
         rirTarget: txt(st.rirTarget, 20) || '0–2',
         weeklySetTarget: Math.round(n(st.weeklySetTarget, 10, 1, 40)),
@@ -856,7 +1036,8 @@
       if (!w || !Array.isArray(w.items)) throw new Error(`Workout ${wi + 1} has no exercises.`);
       const name = txt(w.name, 80) || 'Workout ' + (wi + 1);
       out.workouts.push({
-        id: ID.test(String(w.id || '')) ? w.id : 'w' + (wi + 1), name,
+        id: /^[A-Za-z0-9_-]{1,40}$/.test(String(w.id || '')) ? w.id : 'w' + (wi + 1), name,
+        rotation: w.rotation === false ? false : undefined,
         items: w.items.map((it) => {
           if (!it || !known(it.ex)) throw new Error(`Unknown exercise id "${txt(it && it.ex, 60)}" in "${name}". Add it under customExercises.`);
           const rmin = Math.round(n(Array.isArray(it.reps) ? it.reps[0] : null, 8, 1, 300));
@@ -866,6 +1047,7 @@
             sets: Math.round(n(it.sets, 3, 1, 10)), reps: [rmin, rmax], rest: Math.round(n(it.rest, 90, 0, 600)),
             progression: it.progression !== false, note: txt(it.note, 300)
           };
+          if (it.source) item.source = txt(it.source, 300);
           if (it.startKg !== '' && it.startKg != null && Number.isFinite(Number(String(it.startKg).replace(',', '.')))) item.startKg = n(it.startKg, 0, 0, 500);
           if (it.step !== '' && it.step != null && Number.isFinite(Number(String(it.step).replace(',', '.')))) item.step = n(it.step, undefined, 0.25, 20);
           if (item.step === undefined) delete item.step;
@@ -945,9 +1127,9 @@
         case 'addset': case 'adddrop': {
           const it = S.active.items[Number(b.closest('[data-i]').dataset.i)];
           const last = it.rows[it.rows.length - 1] || { kg: 0, reps: it.rmin };
-          const step = Number(it.step) || Number(S.plan.settings.loadStepKg) || 2.5;
+          const dropKg = (Number(last.kg) || 0) * 0.75, step = L.stepDown(dropKg, it, S.plan);
           if (act === 'addset') it.rows.push({ n: 0, kg: last.kg, reps: last.reps, kind: 'normal', setId: null, rir: null });
-          else it.rows.push({ n: 0, kg: Math.max(0, Math.round(((Number(last.kg) || 0) * 0.75) / step) * step), reps: last.reps, kind: 'drop', setId: null, rir: null });
+          else it.rows.push({ n: 0, kg: Math.max(0, Math.round(Math.round(dropKg / step) * step * 100) / 100), reps: last.reps, kind: 'drop', setId: null, rir: null });
           renumber(it); await saveActive(); rerenderCard(it.idx); break;
         }
         case 'exnote': {
@@ -977,7 +1159,7 @@
           if (!window.EXERCISE_BY_ID[v] || v === it.ex) break;
           if (!it.origEx) it.origEx = it.ex;
           it.ex = v;
-          const t = L.targetFor({ ex: it.ex, sets: it.plannedSets || it.rows.length, reps: [it.rmin, it.rmax], progression: it.progression !== false, step: it.step }, S.plan, S.active.mode, S.active.sessionId);
+          const t = L.targetFor({ ex: it.ex, sets: it.plannedSets || it.rows.length, reps: [it.rmin, it.rmax], progression: it.progression !== false, step: it.step }, S.plan, S.active.mode, S.active.sessionId, S.active.workoutId);
           it.hint = t.hint; it.lastText = t.lastText;
           it.rows.forEach((r, i2) => { r.kg = t.kg; r.reps = t.reps[i2] || t.reps[0]; });
           await saveActive(); rerenderCard(it.idx);
@@ -1025,6 +1207,11 @@
         }
         case 'cardio-del': if (confirm('Delete this cardio entry?')) { await DB.remove(v); closeSheet(); autoSync(); render(); } break;
         case 'sheet-close': closeSheet(); break;
+        case 'ex-add': exPicker(Number(b.closest('[data-i]').dataset.i)); break;
+        case 'pick-mode': S.pickMode = v; exPicker(Number(b.dataset.i)); break;
+        case 'ex-pick': closeSheet(); await addExercise(Number(b.dataset.i), v, S.pickMode === 'super'); break;
+        case 'ex-remove': await removeExercise(Number(b.closest('[data-i]').dataset.i)); break;
+        case 'beeps': await saveSettings({ beepCount: Number(v) }); render(); break;
         case 'conflicts-clear': await DB.kvSet('conflictLog', []); render(); break;
         case 'backup': {
           const ok = await download(`edzes-backup-${stamp()}.json`, JSON.stringify(DB.snapshot(), null, 1), 'application/json');
@@ -1129,6 +1316,9 @@
         S.draft[el.dataset.k] = el.value;
       } else if (f === 'pls') {
         S.draft.settings[el.dataset.k] = Number(String(el.value).replace(',', '.')) || S.draft.settings[el.dataset.k];
+      } else if (f === 'wrot') {
+        const w = S.draft.workouts[Number(el.dataset.w)];
+        if (el.checked) delete w.rotation; else w.rotation = false;
       } else if (f === 'w') {
         S.draft.workouts[Number(el.dataset.w)][el.dataset.k] = el.value;
       } else if (f === 'it') {

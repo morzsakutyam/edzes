@@ -22,11 +22,15 @@ Data lives inside the home-screen app. Safari and the home-screen app don't shar
 - **+ Cardio:** 4×4, easy run (km), long run (km) or other.
 - **History:** every workout, every exercise (with a progress chart), cardio. Tap a set to correct or delete it.
 
+**During a workout** every exercise has **+ Exercise** (add one from the whole library, on its own or as a superset with this one; each shows your last result) and **✕ Remove**. Changes are for today; at Finish the app asks whether to keep the new exercise list in the plan. An exercise's history belongs to the exercise, not the workout, so its last kg/reps come with it into any workout.
+
+**Extra workouts** (X · Heria leg video, ATG · knee mini-protocol) are listed under "Extra workouts" on the home screen. They don't move the A → B → C turn. Any workout can be switched in or out of the turn in Settings → Edit plan.
+
 ## How the app decides (all offline, no AI)
 
 | Rule | Where it comes from |
 |---|---|
-| **Double progression:** keep the weight until every planned set reaches the top of the rep range (all at the same, heaviest weight), then add one load step (2.5 kg, or the exercise's own "kg step") and start again at the bottom. Otherwise aim for +1 rep per set (timed: +5 s). Can be turned off per exercise. Lighter back-off sets don't count — log them as drop sets. | Muscle-gain doc, "double progression" |
+| **Double progression:** keep the weight until every planned set reaches the top of the rep range (all at the same, heaviest weight), then add one load step (automatic: **+1 kg under 15 kg, +2.5 kg from 15 kg**; or the exercise's own fixed "kg step") and start again at the bottom. Otherwise aim for +1 rep per set (timed: +5 s). Can be turned off per exercise. Lighter back-off sets don't count — log them as drop sets. | Muscle-gain doc, "double progression" |
 | **Bodyweight exercises:** at the top of the range, add +2.5 kg or move to the harder version (e.g. pull-up → archer pull-up → one-arm negatives). | Muscle-gain doc |
 | **Below the range twice in a row** at the same weight → one step lighter. Weighted bodyweight exercises lose the step from the *added* kg (never below bodyweight); unweighted → suggestion to use an easier version. | Practical rule |
 | **Big drop warning:** same weight and ≥20% fewer reps, or weight changed and the best set's estimated strength is ≥10% lower. (Fewer reps right after a weight increase is the plan, not a drop.) | Muscle-gain doc, warning signs |
@@ -45,7 +49,7 @@ Kilos: dumbbells = kg **per hand**; bodyweight exercises = **added** kg (0 = bod
 The plan is a file, not code. Three ways to change it:
 
 1. **In the app:** Settings → Edit plan (pick exercises from the library, sets, rep range, rest, superset letter, start kg, auto-progression on/off).
-2. **Excel:** `plan/starter-plan.xlsx`. Edit the yellow cells, then `node tools/plan-xlsx.js import your.xlsx` makes a plan file → Settings → **Import plan file**.
+2. **Excel:** `plan/starter-plan.xlsx` (sheets: Plan, Weekly sets with targets, Exercise library with "Counted in" reps/seconds and "Move on when" notes; "In rotation" column per workout). Edit the yellow cells, then `node tools/plan-xlsx.js import your.xlsx` makes a plan file → Settings → **Import plan file**.
 3. **Ask Claude** to write a plan file (format below) → Settings → Import plan file.
 
 Your logged history is never touched when the plan changes.
@@ -113,6 +117,9 @@ Rarely, but yes: if you delete the home-screen icon, clear website data in Setti
 When a new version is published, the app shows **"New version ready → Update"** on the Today screen (or Settings → Check for update). Your data is not affected.
 
 ## For developers / running locally
+
+The exercise library (`js/exercises.js`) is generated from the Excel's "Exercise library" sheet: `node tools/library-from-xlsx.js plan.xlsx`. Exercises removed from the sheet stay as hidden entries so old history keeps its names.
+
 
 No build step: plain HTML, CSS and JavaScript.
 

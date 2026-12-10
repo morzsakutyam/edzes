@@ -1,4 +1,5 @@
-// STARTER PLAN — sessions A, B, C from the longevity doc (section 8), plus the
+// STARTER PLAN — sessions A, B, C from the longevity doc (section 8) and the extra workouts
+// X (Heria leg video) and ATG (knee mini-protocol) from the user's Excel (10 Dec 2026), plus the
 // 2–3 arm sets per week the research summary recommends (overhead triceps extension,
 // incline curls). Rep ranges, rest and effort follow the muscle-gain doc and the
 // exercise rankings (6–30 reps all grow muscle near failure; 2–3 min rest on big lifts,
@@ -13,59 +14,363 @@
 //   rest         seconds of rest after a set of this exercise
 //   progression  true = double progression picks the next target; false = repeat last time
 //   startKg      optional first-time suggestion
-//   step         optional kg step for this exercise (default: settings.loadStepKg)
+//   step         optional fixed kg step for this exercise (default: automatic, see settings)
+//   source       where the choice comes from (shown in the Excel)
+// Workout field rotation:false = extra workout, not part of the suggested A → B → C turn.
+// Rest: 60 s after the last exercise of a superset (user's choice, 10 Dec 2026).
 //   note         short cue shown under the exercise
 window.STARTER_PLAN = {
-  format: 'edzes-plan',
-  version: 1,
-  id: 'starter-2026-12',
-  name: 'Starter plan (longevity doc A/B/C)',
-  starter: true,
-  settings: {
-    loadStepKg: 2.5,        // GazoFitness Hardcore set: 2.5 kg steps
-    deloadEveryWeeks: 6,    // every 6th week is a deload: half the sets, 3+ RIR
-    rirTarget: '0–2',
-    weeklySetTarget: 10,    // used for any muscle without its own target below
-    // Weekly set targets from the longevity doc's table (section 8). Direct sets there; the app's
-    // estimate also counts indirect work as 0.5, so it reads a little higher for some muscles.
-    // Muscles not listed (front/rear delts, mid-back, forearms, adductors, abs) have no target line.
-    muscleTargets: { quads: 10, hamstrings: 7, glutes: 10, lats: 10, chest: 10, sidedelts: 10, traps: 6, biceps: 6, triceps: 6, calves: 4 }
+  "format": "edzes-plan",
+  "version": 1,
+  "id": "starter-2026-12b",
+  "name": "Starter plan (A/B/C + X, ATG)",
+  "starter": true,
+  "settings": {
+    "loadStepKg": 2.5,
+    "smallLoadStepKg": 1,
+    "smallStepBelowKg": 15,
+    "deloadEveryWeeks": 6,
+    "rirTarget": "0–2",
+    "weeklySetTarget": 10,
+    "muscleTargets": {
+      "chest": 10,
+      "lats": 10,
+      "midback": 7,
+      "traps": 10,
+      "frontdelts": 10,
+      "sidedelts": 10,
+      "reardelts": 5,
+      "triceps": 6,
+      "biceps": 6,
+      "forearms": 6,
+      "quads": 10,
+      "hamstrings": 7,
+      "glutes": 10,
+      "adductors": 4,
+      "calves": 4,
+      "abs": 5
+    }
   },
-  warmup: '5 min: ankle + hip mobility · single-leg stance 2 × 30 s per side · deep squat hold',
-  workouts: [
+  "warmup": "5 min: ankle + hip mobility · single-leg stance 2 × 30 s per side · deep squat hold",
+  "workouts": [
     {
-      id: 'A', name: 'A · Legs + pull',
-      items: [
-        { ex: 'bulgarian-split-squat', group: 'a', sets: 4, reps: [8, 12], rest: 30, progression: true, note: 'Deep. Front foot far enough forward to feel the glute.' },
-        { ex: 'pull-up', group: 'a', sets: 4, reps: [6, 12], rest: 120, progression: true, note: 'Full hang at the bottom. Above 12 reps: add weight or go archer.' },
-        { ex: 'single-leg-rdl', group: 'b', sets: 4, reps: [8, 12], rest: 30, progression: true, note: 'Hips back, flat back, feel the hamstring stretch.' },
-        { ex: 'db-row', group: 'b', sets: 3, reps: [8, 12], rest: 90, progression: true, note: 'Full stretch at the bottom.' },
-        { ex: 'single-leg-calf-raise', group: 'c', sets: 4, reps: [10, 20], rest: 30, progression: true, note: 'On a step, 2 s pause in the bottom stretch.' },
-        { ex: 'incline-db-curl', group: 'c', sets: 3, reps: [8, 15], rest: 60, progression: true, note: 'Arm add-on (summary). Arms hang behind the body.' }
+      "id": "A",
+      "name": "A · Legs + pull",
+      "items": [
+        {
+          "ex": "bulgarian-split-squat",
+          "group": "a",
+          "sets": 4,
+          "reps": [ 8, 12],
+          "rest": 30,
+          "progression": true,
+          "note": "Deep. Front foot far enough forward to feel the glute.",
+          "source": "Longevity doc §8 session A (4 sets); rankings: home quads/glutes"
+        },
+        {
+          "ex": "pull-up",
+          "group": "a",
+          "sets": 4,
+          "reps": [ 6, 12],
+          "rest": 60,
+          "progression": true,
+          "note": "Full hang at the bottom. Above 12 reps: add weight, or move to the harder version (L-sit pull-up).",
+          "source": "Longevity §8 A (4 sets); rankings: lats #1"
+        },
+        {
+          "ex": "single-leg-rdl",
+          "group": "b",
+          "sets": 4,
+          "reps": [ 8, 12],
+          "rest": 30,
+          "progression": true,
+          "note": "Hips back, flat back, feel the hamstring stretch.",
+          "source": "Longevity §8 A hip hinge (4 sets); rankings: home hamstrings"
+        },
+        {
+          "ex": "db-row",
+          "group": "b",
+          "sets": 3,
+          "reps": [ 8, 12],
+          "rest": 60,
+          "progression": true,
+          "note": "Full stretch at the bottom.",
+          "source": "Longevity §8 A (3 sets); rankings: lats/mid-back #2"
+        },
+        {
+          "ex": "single-leg-calf-raise",
+          "group": "c",
+          "sets": 4,
+          "reps": [ 10, 20],
+          "rest": 30,
+          "progression": true,
+          "note": "On a step, 2 s pause in the bottom stretch.",
+          "source": "Longevity §8 A (4 sets); rankings: home calves, 2 s bottom pause"
+        },
+        {
+          "ex": "incline-db-curl",
+          "group": "c",
+          "sets": 3,
+          "reps": [ 8, 15],
+          "rest": 60,
+          "progression": true,
+          "note": "Arm add-on (summary). Arms hang behind the body.",
+          "source": "Summary: add 2–3 arm sets; rankings: biceps #1"
+        }
       ]
     },
     {
-      id: 'B', name: 'B · Push + shoulders + trunk',
-      items: [
-        { ex: 'dip', group: 'a', sets: 4, reps: [6, 12], rest: 30, progression: true, note: 'Deep, controlled. Above 12 reps: add weight or rings.' },
-        { ex: 'hanging-leg-raise', group: 'a', sets: 3, reps: [8, 15], rest: 120, progression: true, note: 'No swinging.' },
-        { ex: 'db-ohp', group: 'b', sets: 3, reps: [8, 12], rest: 30, progression: true, note: '' },
-        { ex: 'db-shrug', group: 'b', sets: 3, reps: [15, 30], rest: 90, progression: true, note: '1–2 s hold at the top (rankings: 15–30 reps at home).' },
-        { ex: 'deficit-push-up', group: 'c', sets: 3, reps: [8, 20], rest: 30, progression: true, note: 'Chest below hand level. Above 20: feet in rings or archer.' },
-        { ex: 'db-lateral-raise', group: 'c', sets: 4, reps: [12, 20], rest: 90, progression: true, note: '' },
-        { ex: 'db-overhead-triceps', sets: 3, reps: [10, 15], rest: 60, progression: true, note: 'Arm add-on (summary). Best evidence for the long head.' }
+      "id": "B",
+      "name": "B · Push + shoulders + trunk",
+      "items": [
+        {
+          "ex": "dip",
+          "group": "a",
+          "sets": 4,
+          "reps": [ 6, 12],
+          "rest": 30,
+          "progression": true,
+          "note": "Deep, controlled. Above 12 reps: add weight or rings.",
+          "source": "Longevity §8 B (4 sets); rankings: chest #4"
+        },
+        {
+          "ex": "hanging-leg-raise",
+          "group": "a",
+          "sets": 3,
+          "reps": [ 8, 15],
+          "rest": 60,
+          "progression": true,
+          "note": "No swinging.",
+          "source": "Longevity §8 B (3 sets); rankings: abs"
+        },
+        {
+          "ex": "db-ohp",
+          "group": "b",
+          "sets": 3,
+          "reps": [ 8, 12],
+          "rest": 30,
+          "progression": true,
+          "note": "",
+          "source": "Longevity §8 B (3 sets); rankings: front delts"
+        },
+        {
+          "ex": "db-shrug",
+          "group": "b",
+          "sets": 3,
+          "reps": [ 15, 30],
+          "rest": 60,
+          "progression": true,
+          "note": "1–2 s hold at the top (rankings: 15–30 reps at home).",
+          "source": "Longevity §8 B (3 sets); rankings home: 15–30 reps"
+        },
+        {
+          "ex": "deficit-push-up",
+          "group": "c",
+          "sets": 3,
+          "reps": [ 8, 20],
+          "rest": 30,
+          "progression": true,
+          "note": "Chest below hand level. Above 20: harder version (explosive push-up), or diamond for triceps.",
+          "source": "Longevity §8 B (3 sets); rankings: home chest"
+        },
+        {
+          "ex": "db-lateral-raise",
+          "group": "c",
+          "sets": 4,
+          "reps": [ 12, 20],
+          "rest": 60,
+          "progression": true,
+          "note": "",
+          "source": "Longevity §8 B (4 sets); rankings: side delts #1"
+        },
+        {
+          "ex": "db-overhead-triceps",
+          "sets": 3,
+          "reps": [ 10, 15],
+          "rest": 60,
+          "progression": true,
+          "note": "Arm add-on (summary). Best evidence for the long head.",
+          "source": "Summary: add 2–3 arm sets; rankings: triceps #1 (Maeo 2023)"
+        }
       ]
     },
     {
-      id: 'C', name: 'C · Full body',
-      items: [
-        { ex: 'goblet-squat', group: 'a', sets: 3, reps: [8, 15], rest: 30, progression: true, note: 'As deep as you can with a flat back. When 24 kg is too light: pause or pistol.' },
-        { ex: 'pull-up', group: 'a', sets: 3, reps: [6, 12], rest: 120, progression: true, note: '' },
-        { ex: 'db-floor-press', group: 'b', sets: 3, reps: [8, 12], rest: 30, progression: true, note: '' },
-        { ex: 'nordic-curl', group: 'b', sets: 3, reps: [4, 8], rest: 120, progression: true, note: 'Lower as slowly as you can; stop when you cannot slow the fall.' },
-        { ex: 'step-up', group: 'c', sets: 3, reps: [8, 12], rest: 30, progression: true, note: 'Push with the top leg only.' },
-        { ex: 'db-lateral-raise', group: 'c', sets: 3, reps: [12, 20], rest: 90, progression: true, note: '' },
-        { ex: 'db-shrug', sets: 3, reps: [15, 30], rest: 60, progression: true, note: '' }
+      "id": "C",
+      "name": "C · Full body",
+      "items": [
+        {
+          "ex": "goblet-squat",
+          "group": "a",
+          "sets": 3,
+          "reps": [ 8, 15],
+          "rest": 30,
+          "progression": true,
+          "note": "As deep as you can with a flat back. When 24 kg is too light: pause or pistol.",
+          "source": "Longevity §8 C (3 sets); muscle-gain doc 8–15 reps"
+        },
+        {
+          "ex": "pull-up",
+          "group": "a",
+          "sets": 3,
+          "reps": [ 6, 12],
+          "rest": 60,
+          "progression": true,
+          "note": "",
+          "source": "Longevity §8 C (3 sets)"
+        },
+        {
+          "ex": "db-floor-press",
+          "group": "b",
+          "sets": 3,
+          "reps": [ 8, 12],
+          "rest": 30,
+          "progression": true,
+          "note": "",
+          "source": "Longevity §8 C floor/bench press (3 sets)"
+        },
+        {
+          "ex": "nordic-curl",
+          "group": "b",
+          "sets": 3,
+          "reps": [ 4, 8],
+          "rest": 60,
+          "progression": true,
+          "note": "Lower as slowly as you can; stop when you cannot slow the fall.",
+          "source": "Longevity §8 C Nordic or hip thrust (3 sets); muscle-gain doc 4–8"
+        },
+        {
+          "ex": "step-up",
+          "group": "c",
+          "sets": 3,
+          "reps": [ 8, 12],
+          "rest": 30,
+          "progression": true,
+          "note": "Push with the top leg only.",
+          "source": "Longevity §8 C (3 sets)"
+        },
+        {
+          "ex": "db-lateral-raise",
+          "group": "c",
+          "sets": 3,
+          "reps": [ 12, 20],
+          "rest": 60,
+          "progression": true,
+          "note": "",
+          "source": "Longevity §8 C (3 sets)"
+        },
+        {
+          "ex": "db-shrug",
+          "sets": 3,
+          "reps": [ 15, 30],
+          "rest": 60,
+          "progression": true,
+          "note": "",
+          "source": "Longevity §8 C (3 sets)"
+        }
+      ]
+    },
+    {
+      "id": "X",
+      "name": "X · Leg video (Heria)",
+      "rotation": false,
+      "items": [
+        {
+          "ex": "pistol-squat",
+          "sets": 3,
+          "reps": [ 6, 10],
+          "rest": 20,
+          "progression": false,
+          "note": "Box- or wall-assisted, 20 s per leg. Lower box = harder.",
+          "source": "Heria \"Best Home Calisthenics Leg Workout\": 40 s work (20 s per leg), 20 s rest, 3 rounds"
+        },
+        {
+          "ex": "jump-squat",
+          "sets": 3,
+          "reps": [ 15, 25],
+          "rest": 20,
+          "progression": false,
+          "note": "Reps done in 40 s.",
+          "source": "Heria \"Best Home Calisthenics Leg Workout\": 40 s work (20 s per leg), 20 s rest, 3 rounds"
+        },
+        {
+          "ex": "bulgarian-split-squat",
+          "sets": 3,
+          "reps": [ 8, 12],
+          "rest": 20,
+          "progression": false,
+          "note": "Bodyweight, 20 s per leg. Slow down, explode up.",
+          "source": "Heria \"Best Home Calisthenics Leg Workout\": 40 s work (20 s per leg), 20 s rest, 3 rounds"
+        },
+        {
+          "ex": "side-to-side-jump-squat",
+          "sets": 3,
+          "reps": [ 15, 25],
+          "rest": 20,
+          "progression": false,
+          "note": "Reps done in 40 s.",
+          "source": "Heria \"Best Home Calisthenics Leg Workout\": 40 s work (20 s per leg), 20 s rest, 3 rounds"
+        },
+        {
+          "ex": "single-leg-rdl",
+          "sets": 3,
+          "reps": [ 8, 12],
+          "rest": 20,
+          "progression": false,
+          "note": "Bodyweight, 20 s per leg.",
+          "source": "Heria \"Best Home Calisthenics Leg Workout\": 40 s work (20 s per leg), 20 s rest, 3 rounds"
+        },
+        {
+          "ex": "jump-lunge",
+          "sets": 3,
+          "reps": [ 20, 30],
+          "rest": 20,
+          "progression": false,
+          "note": "Reps done in 40 s (both legs counted).",
+          "source": "Heria \"Best Home Calisthenics Leg Workout\": 40 s work (20 s per leg), 20 s rest, 3 rounds"
+        },
+        {
+          "ex": "single-leg-wall-sit",
+          "sets": 3,
+          "reps": [ 8, 8],
+          "rest": 300,
+          "progression": false,
+          "note": "8 × 5 s alternating = 40 s. Rest up to 5 min, then next round.",
+          "source": "Heria \"Best Home Calisthenics Leg Workout\": 40 s work (20 s per leg), 20 s rest, 3 rounds"
+        }
+      ]
+    },
+    {
+      "id": "ATG",
+      "name": "ATG · Knee mini-protocol",
+      "rotation": false,
+      "items": [
+        {
+          "ex": "backward-walk",
+          "sets": 1,
+          "reps": [ 5, 10],
+          "rest": 60,
+          "progression": false,
+          "note": "1 rep = 1 minute backwards.",
+          "source": "Ben Patrick (KneesOverToesGuy) with Bryan Johnson: every other day"
+        },
+        {
+          "ex": "atg-split-squat",
+          "sets": 2,
+          "reps": [ 5, 5],
+          "rest": 60,
+          "progression": false,
+          "note": "Slow reps per side; or 30 s pause at the bottom = 1 rep.",
+          "source": "Ben Patrick (KneesOverToesGuy) with Bryan Johnson: every other day"
+        },
+        {
+          "ex": "tibialis-raise",
+          "sets": 1,
+          "reps": [ 15, 25],
+          "rest": 60,
+          "progression": false,
+          "note": "Build up to 25.",
+          "source": "Ben Patrick (KneesOverToesGuy) with Bryan Johnson: every other day"
+        }
       ]
     }
   ]
