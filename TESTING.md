@@ -7,6 +7,20 @@
 - 📱 "Finish" with zero ticked sets offers to discard the workout, so it doesn't appear in History (intended).
 - v1.2 asks: number of beeps (3 / 5 / 10, Settings → During the workout); 60 s rest after supersets.
 
+## v1.4 (checked by Claude, 10 Dec 2026, browser at iPhone size + automated tests: logic 64/64, sync 23/23)
+- ✅ Plan v2.2 from the Excel (10 workouts, 83 rows, 4 new library exercises); Excel → app → Excel round trip identical (incl. Alternative column and kg).
+- ✅ Edited old starter on a device → "New plan ready" banner; Use new plan → plan replaced, kg from history filled in (shrug 22 kg in A, B, C, F, G).
+- ✅ Workout top bar solid from the top edge (no see-through blur).
+- ✅ Tri-set: no timer after A1/A2, 1:30 after A3; next round's first ✓ stops the timer. Setting "rest after every exercise" → 20 s after A1.
+- ✅ Swap lat pulldown → pull-up after 2 ticked sets: 2 sets stay lat pulldown, 1 set moves to pull-up; round counting still right.
+- ✅ ⇅ Order moves an exercise inside its superset, rest stays with the position; 4th exercise can join a tri-set, 5th refused.
+- ✅ Switch workout B → E: ticked sets kept (shared exercises continue, others stay at the top), session renamed.
+- ✅ Finish: plan kg updated in every workout with that exercise (not X/ATG); next start shows last kg × last reps, goal in the hint.
+- ✅ Snacks: same-day snacks in one entry, weekly sets up, turn and targets unchanged, listed in exercise history as "snack".
+- ✅ Sync keeps snack days, chosen turn, beep count and the new setting (before: turn and beep count were reset by a sync).
+- ✅ Alternative field in the plan editor saved; unknown/hostile alternative ids dropped. No horizontal overflow, no console errors.
+- 📱 To check on the iPhone: top bar while scrolling a workout; rest beep after a full round.
+
 ## v1.3 (checked by Claude, 10 Dec 2026, browser at iPhone size + automated tests)
 - ✅ Turns 2/3/4/5 days on the home screen; after D in the 4-day turn → A; extras listed apart; unknown/renamed turn falls back to the default.
 - ✅ Plan editor: edit turn order (unknown codes dropped), rename the default, add/delete turns; new workouts get the next free letter (F).

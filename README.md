@@ -16,15 +16,19 @@ Data lives inside the home-screen app. Safari and the home-screen app don't shar
 
 - **Today:** the next workout in the rotation (A → B → C → A …) is shown; tap another one to do that instead.
   Pick **Normal**, **Light day** (after a night shift or short sleep: half the sets, 2 reps in reserve) or **Deload** (every 6th week; picked for you when due).
-- **During the workout:** every set is pre-filled with the target. Tap **✓** when done. Wrong numbers? **− / +** or tap the number and type. Tap the set number to mark it a **warm-up** or **drop set**. **+ Set**, **+ Drop set**, **📝 Note**, **⇄ Variation** (switch to the harder version for today) are under each exercise. **▶ Demo** opens the demo page.
-- **Supersets:** exercises in one box are done alternately (A1, A2, A1, A2 …). The rest timer starts after each ✓ (short after the first exercise, full rest after the last).
+- **During the workout:** every set is pre-filled with last time's kg and reps (set by set); the hint above gives the goal (e.g. +1 rep per set, or +2.5 kg once every set reached the top). Tap **✓** when done. Wrong numbers? **− / +** or tap the number and type. Tap the set number to mark it a **warm-up** or **drop set**. **+ Set**, **+ Drop set**, **📝 Note**, **⇄ Variation** (switch to the harder version for today) are under each exercise. **▶ Demo** opens the demo page.
+- **Supersets (2, 3 or 4 exercises):** one set of each (A1, A2, A3), then rest; the timer starts only when the round is complete, with the last exercise's rest. Settings → "Supersets: rest after every exercise" switches back to a timer after each ✓. **⇅ Order** swaps the places inside a superset (A1 ↔ A2).
+- **⇄ Swap / ⇄ Pull-up:** the plan's alternative (e.g. lat pulldown → pull-up when the machine is busy) or a harder version, for today. Sets are logged under the exercise actually done; sets already ticked stay with the first one.
+- **⇄ Switch workout** (bottom of the workout): change to another workout half-way; ticked sets are kept and an exercise that is in both continues where you are.
+- **kg in the plan:** after each workout the plan's kg column is updated with the weight last used (same weight in every workout with that exercise, e.g. shrug in A and C). Workouts with progression off (X, ATG) are not touched.
+- **+ Snack (home):** log a single exercise during the day (extra push-ups, pull-ups). Counts toward the weekly sets per muscle; doesn't move the turn or change workout targets. One "Exercise snacks" entry per day in History.
 - **Finish:** shows what improved or dropped, the next targets, warnings, and hard sets per muscle this week.
 - **+ Cardio:** 4×4, easy run (km), long run (km) or other.
 - **History:** every workout, every exercise (with a progress chart), cardio. Tap a set to correct or delete it.
 
 **During a workout** every exercise has **+ Exercise** (add one from the whole library, on its own or as a superset with this one; each shows your last result) and **✕ Remove**. Changes are for today; at Finish the app asks whether to keep the new exercise list in the plan. An exercise's history belongs to the exercise, not the workout, so its last kg/reps come with it into any workout.
 
-**Turns (2–5 days):** the home screen has 2 days / 3 days / 4 days / 5 days. The chosen turn sets the order (A → B, A → B → C, … → E); switching continues from the last workout you did. Workouts not in the chosen turn (X, ATG, …) are listed under "Extra workouts" and don't move the turn. Edit turns in Settings → Edit plan → Turns, or in the Excel's "Rotations" sheet. D and E are placeholders for now.
+**Turns (2–5 days):** the home screen has 2 days / 3 days / 4 days / 5 days. The chosen turn sets the order (A → B, A → B → C, … → E); switching continues from the last workout you did. Workouts not in the chosen turn (X, ATG, …) are listed under "Extra workouts" and don't move the turn. Edit turns in Settings → Edit plan → Turns, or in the Excel's "Rotations" sheet. Plan v2.2 (10 Dec): 2 days F → G, 3 days A → B → C, 4 days + E, 5 days + D; extras H, X, ATG.
 
 ## How the app decides (all offline, no AI)
 

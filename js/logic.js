@@ -37,8 +37,10 @@
   }
   const weekKey = (d) => weekStart(d).toISOString().slice(0, 10);
 
-  function finishedSessions() {
-    return DB.all('session').filter((s) => s.endedAt).sort((a, b) => b.startedAt - a.startedAt);
+  // Finished workouts, newest first. Exercise-snack days are left out unless asked for: they count
+  // toward the weekly sets per muscle but never move the turn, the deload count or the targets.
+  function finishedSessions(withSnacks) {
+    return DB.all('session').filter((s) => s.endedAt && (withSnacks || !s.snack)).sort((a, b) => b.startedAt - a.startedAt);
   }
 
   function setsOfSession(sessionId) {
@@ -58,7 +60,7 @@
     const out = [];
     for (const [sid, sets] of bySession) {
       const sess = DB.get(sid);
-      if (!sess || sess.deleted) continue;
+      if (!sess || sess.deleted || sess.snack) continue;
       sets.sort((a, b) => (a.n - b.n) || (a.at - b.at));
       out.push({ session: sess, sets, date: sess.startedAt });
     }
@@ -233,12 +235,14 @@
       }
     }
 
+    // Same weight: the boxes show what was done last time (set by set); the hint gives the goal.
     res.kg = lastKg;
     const inc = ex.mode === 'time' ? 5 : 1;
-    res.reps = Array.from({ length: sets }, (_, i) => Math.min(rmax, Math.max(rmin, repsAt(i) + inc)));
+    res.reps = Array.from({ length: sets }, (_, i) => repsAt(i));
+    res.goal = Array.from({ length: sets }, (_, i) => Math.min(rmax, Math.max(rmin, repsAt(i) + inc)));
     let hint = anyBelow
       ? `Below ${rmin} ${u} last time: same weight, aim for at least ${rmin}.`
-      : `Same weight, try +${inc} ${u === 's' ? 's' : 'rep'} per set (goal: ${rmax} on every set).`;
+      : `Same weight, beat last time: +${inc} ${u === 's' ? 's' : 'rep'} per set (goal ${res.goal.join('/')}; top ${rmax} on every set).`;
     if (anyBelow && prevBelow && ex.load === 'bw' && lastKg === 0) hint = `Below ${rmin} ${u} twice in a row: use an easier version for a while (e.g. band-assisted or negatives), or a lower rep range.`;
     res.hint = hint;
     return res;
@@ -374,6 +378,13 @@
     return { downs };
   }
 
+  // The weight last used on an exercise in a normal session with progression on (the X circuit and
+  // other progression-off workouts never count). null = never logged that way.
+  function currentKg(exId) {
+    const h = historyOf(exId).find((x) => x.session.endedAt && (x.session.mode || 'normal') === 'normal' && !(x.session.cfg || []).some((c) => c.ex === exId && c.progression === false));
+    return h ? perfSummary(h.sets).topKg : null;
+  }
+
   // ---------- exports ----------
   function csvEscape(v) {
     const s = v == null ? '' : String(v);
@@ -409,7 +420,7 @@
     const st = deloadStatus(plan);
     lines.push(`Training week ${st.weekNo} of ${st.every} (deload every ${st.every}th week).`);
     lines.push('');
-    const sessions = finishedSessions().filter((s) => s.startedAt >= since).reverse();
+    const sessions = finishedSessions(true).filter((s) => s.startedAt >= since).reverse();
     for (const s of sessions) {
       const d = new Date(s.startedAt);
       const dur = s.endedAt ? Math.round((s.endedAt - s.startedAt) / 60000) : null;
@@ -441,7 +452,7 @@
 
   window.Logic = {
     fmtKg, fmtSet, fmtTarget, exInfo, unitOf, weekKey, weekStart, historyOf, finishedSessions, setsOfSession,
-    compare, targetFor, stepUp, stepDown, weeklySets, deloadStatus, nextWorkout, activeRotation, rotationWorkouts, sessionFeedback,
+    compare, targetFor, stepUp, stepDown, weeklySets, currentKg, deloadStatus, nextWorkout, activeRotation, rotationWorkouts, sessionFeedback,
     toCSV, claudeSummary, CARDIO_NAMES, isWorking
   };
 })();

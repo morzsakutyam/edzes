@@ -52,7 +52,7 @@ check('all sets at top → +2.5 kg, back to bottom of range', t.kg === 22.5 && t
 reset();
 session(3, 'A', [['db-row', 20, 12], ['db-row', 20, 11], ['db-row', 20, 9]]);
 t = L.targetFor(item('db-row', 3, 8, 12), plan, 'normal');
-check('not all at top → same kg, +1 rep per set (capped at max)', t.kg === 20 && t.reps.join() === '12,12,10', t);
+check('not all at top → same kg, boxes show last time, goal +1 rep per set (capped at max)', t.kg === 20 && t.reps.join() === '12,11,9' && t.goal.join() === '12,12,10', t);
 
 reset();
 session(3, 'A', [['db-row', 20, 12], ['db-row', 20, 12]]);
@@ -84,7 +84,7 @@ reset();
 session(8, 'A', [['db-row', 20, 12], ['db-row', 20, 11], ['db-row', 20, 10]]);
 session(2, 'A', [['db-row', 20, 8], ['db-row', 20, 8]], 'light');
 t = L.targetFor(item('db-row', 3, 8, 12), plan, 'normal');
-check('a light session is shown as "last" but does not lower the target', t.kg === 20 && t.reps.join() === '12,12,11' && /light/.test(t.lastText), t);
+check('a light session is shown as "last" but does not lower the target', t.kg === 20 && t.goal.join() === '12,12,11' && /light/.test(t.lastText), t);
 
 reset();
 t = L.targetFor(item('db-row', 3, 8, 12, { startKg: 15 }), plan, 'normal');
@@ -162,7 +162,7 @@ const swapped = session(0, 'A', [['archer-pull-up', 0, 6], ['archer-pull-up', 0,
 swapped.cfg = [{ ex: 'archer-pull-up', sets: 2, reps: [5, 10], progression: true }];
 fb = L.sessionFeedback(swapped, plan);
 const sw = fb.items.find((x) => x.ex.id === 'archer-pull-up');
-check('swapped variation still gets a next target (from the saved workout settings)', sw && sw.next && sw.next.reps.join() === '7,7', sw && sw.next);
+check('swapped variation still gets a next target (from the saved workout settings)', sw && sw.next && sw.next.goal.join() === '7,7', sw && sw.next);
 
 reset();
 session(0, 'A', [['bulgarian-split-squat', 20, 10]], 'deload');
@@ -227,13 +227,34 @@ session(2, 'A', [['db-row', 20, 10]]);
 check('after A → B', L.nextWorkout(plan).id === 'B');
 session(1, 'C', [['db-row', 20, 10]]);
 check('after C → wraps to A', L.nextWorkout(plan).id === 'A');
-check('5-day turn: after C comes D', L.nextWorkout(plan, '5 days').id === 'D');
-check('2-day turn: C is outside it, so the turn continues from A → B', L.nextWorkout(plan, '2 days').id === 'B', L.nextWorkout(plan, '2 days').id);
+check('5-day turn (A B C E D): after C comes E', L.nextWorkout(plan, '5 days').id === 'E');
+check('2-day turn (F G): nothing of it done yet → F', L.nextWorkout(plan, '2 days').id === 'F', L.nextWorkout(plan, '2 days').id);
 check('unknown turn name → default (3 days)', L.nextWorkout(plan, 'nope').id === 'A' && L.activeRotation(plan, 'nope').name === '3 days');
-session(0, 'E', [['goblet-squat', 20, 10]]);
-check('5-day turn: after E wraps to A', L.nextWorkout(plan, '5 days').id === 'A');
+session(0.5, 'E', [['db-lateral-raise', 7, 15]]);
+check('5-day turn: after E comes D', L.nextWorkout(plan, '5 days').id === 'D');
+check('4-day turn: after E wraps to A', L.nextWorkout(plan, '4 days').id === 'A');
 check('3-day turn ignores E (not in it): after C → A', L.nextWorkout(plan, '3 days').id === 'A');
-check('4-day turn lists A B C D', L.rotationWorkouts(plan, '4 days').map((w) => w.id).join('') === 'ABCD');
+check('4-day turn lists A B C E', L.rotationWorkouts(plan, '4 days').map((w) => w.id).join('') === 'ABCE');
+session(0.4, 'D', [['leg-press', 100, 12]]);
+check('5-day turn: after D wraps to A', L.nextWorkout(plan, '5 days').id === 'A');
+session(0.3, 'F', [['pull-up', 0, 8]]);
+check('2-day turn: after F → G', L.nextWorkout(plan, '2 days').id === 'G');
+
+console.log('Exercise snacks, current kg (v1.4)');
+reset();
+session(3, 'A', [['db-shrug', 20, 15], ['db-shrug', 20, 14]]);
+const snackS = session(0.1, 'snack', [['push-up', 0, 20], ['db-shrug', 10, 30]]);
+recs.get(snackS.id).snack = true;
+check('a snack day does not move the turn', L.nextWorkout(plan).id === 'B', L.nextWorkout(plan).id);
+check('a snack day is not "last time" for the targets', L.targetFor({ ex: 'db-shrug', sets: 2, reps: [12, 20], progression: true }, plan, 'normal').kg === 20);
+check('snack sets count toward the weekly sets', (L.weeklySets().chest || 0) >= 1, L.weeklySets());
+check('current kg = last normal session (snack ignored)', L.currentKg('db-shrug') === 20, L.currentKg('db-shrug'));
+const xSess = session(0.05, 'X', [['db-shrug', 4, 25]]);
+recs.get(xSess.id).cfg = [{ ex: 'db-shrug', sets: 1, reps: [8, 12], progression: false }];
+check('current kg ignores progression-off workouts (X)', L.currentKg('db-shrug') === 20, L.currentKg('db-shrug'));
+session(0.02, 'C', [['db-shrug', 22.5, 12]]);
+check('same exercise in another workout (C) sets the shared kg', L.currentKg('db-shrug') === 22.5 && L.targetFor({ ex: 'db-shrug', sets: 2, reps: [12, 20], progression: true }, plan, 'normal').kg === 22.5);
+check('deload weeks: snack days are not training weeks', L.deloadStatus(plan).weekNo >= 1);
 
 console.log('Exports');
 reset();

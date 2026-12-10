@@ -97,7 +97,8 @@
       return Object.assign(base, {
         workoutId: str(r.workoutId, 60), workoutName: str(r.workoutName, 120), planId: str(r.planId, 80),
         mode: ['normal', 'light', 'deload'].includes(r.mode) ? r.mode : 'normal',
-        startedAt: time(r.startedAt) || 0, endedAt: time(r.endedAt), note: str(r.note, 2000), exNotes, cfg
+        startedAt: time(r.startedAt) || 0, endedAt: time(r.endedAt), note: str(r.note, 2000), exNotes, cfg,
+        snack: r.snack ? true : undefined // "exercise snacks" day log: counts toward weekly sets, never sets targets
       });
     }
     if (r.type === 'cardio') {
@@ -257,9 +258,12 @@
       if (snap.settings && typeof snap.settings === 'object') {
         see(snap.settings.updatedAt);
         if (!localSet || (Number(snap.settings.updatedAt) || 0) > (localSet.updatedAt || 0)) {
-          const allowed = ['perExerciseFeedback', 'askRir', 'timerSound', 'wakeLock', 'autoTimer'];
+          const allowed = ['perExerciseFeedback', 'askRir', 'timerSound', 'wakeLock', 'autoTimer', 'restEachExercise'];
           const s = { updatedAt: Number(snap.settings.updatedAt) || 0 };
           allowed.forEach((k) => { if (k in snap.settings) s[k] = !!snap.settings[k]; });
+          const bc = Number(snap.settings.beepCount);
+          if (Number.isFinite(bc) && bc >= 1 && bc <= 20) s.beepCount = Math.round(bc);
+          if (typeof snap.settings.rotation === 'string') s.rotation = snap.settings.rotation.slice(0, 40);
           await DB.kvSet('settings', s);
         }
       }

@@ -1,6 +1,6 @@
 // Offline support: caches the app files so it opens with no signal.
 // Bump VERSION on every release; the app then shows "New version ready → Update".
-const VERSION = 'edzes-v1.3.0';
+const VERSION = 'edzes-v1.4.0';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/exercises.js', 'js/starter-plan.js', 'js/db.js', 'js/logic.js', 'js/sync.js', 'js/app.js',

@@ -57,10 +57,11 @@ async function exportXlsx(plan, out) {
     'Yellow cells on the "Plan" sheet are the ones meant to be changed. Everything else is filled in from the research.',
     'Change sets, rep ranges, rest, superset letters, or swap an exercise by typing another Exercise ID from the "Exercise library" sheet.',
     'Add a row to add an exercise; delete a row to remove one. Rows are done in the order of the "Order" column within a workout.',
-    'Same superset letter on neighbouring rows = done as a superset (2) or tri-set (3), alternating, rest after the last one.',
+    'Same superset letter on neighbouring rows = done as a superset (2), tri-set (3) or giant set (4), alternating; the rest timer runs once a round is done.',
     'Rest (s) = seconds of rest after that exercise. Keep it short (about 30 s) for the first exercise of a superset.',
     'Auto progression = yes: when every set reaches the top of the rep range, the app adds one load step (2.5 kg). no: it repeats last time.',
-    'Start kg is optional. Leave empty and simply enter your weight the first time; after that the app calculates.',
+    'Start kg is optional. Leave empty and simply enter your weight the first time. The app then keeps this column up to date with the kg you last used (all workouts with progression on; not X/ATG), so an export shows your current weights.',
+    'Alternative (Exercise ID, last column) is optional: the exercise to do instead when the machine or equipment is not there (e.g. lat-pulldown → pull-up). In the workout: ⇄ button. Its sets are logged under the exercise actually done.',
     'kg step is optional. Empty = automatic: +1 kg while the weight is under 15 kg, +2.5 kg from 15 kg (settings in the app). Type a number to fix it for one exercise.',
     'In rotation: kept for older files. The Rotations sheet decides the turns (2–5 workouts); a workout not in the chosen turn is an extra workout you pick yourself (X, ATG).',
     '',
@@ -97,7 +98,8 @@ async function exportXlsx(plan, out) {
     { header: 'Muscles (indirect, ½)', key: 'm2', width: 24 },
     { header: 'Demo', key: 'demo', width: 16 },
     { header: 'Note / cue', key: 'note', width: 50 },
-    { header: 'Source', key: 'src', width: 55 }
+    { header: 'Source', key: 'src', width: 55 },
+    { header: 'Alternative (Exercise ID)', key: 'alt', width: 24 }
   ];
   ws.getRow(1).eachCell((c) => Object.assign(c, head));
   ws.getRow(1).height = 32;
@@ -108,14 +110,14 @@ async function exportXlsx(plan, out) {
         workout: w.name, order: i + 1, group: it.group ? it.group.toUpperCase() : '', name: ex.name, ex: it.ex,
         sets: it.sets, rmin: it.reps[0], rmax: it.reps[1], rest: it.rest, prog: it.progression === false ? 'no' : 'yes',
         startKg: it.startKg == null ? '' : it.startKg, step: it.step == null ? '' : it.step, rot: w.rotation === false ? 'no' : 'yes', load: LOAD_NAMES[ex.load] || ex.load, m1: musclesText(ex, 1), m2: musclesText(ex, 0.5),
-        demo: ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', note: it.note || '', src: it.source || SOURCES[w.id + ':' + it.ex] || ''
+        demo: ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', note: it.note || '', src: it.source || SOURCES[w.id + ':' + it.ex] || '', alt: it.alt || ''
       });
-      ['group', 'ex', 'sets', 'rmin', 'rmax', 'rest', 'prog', 'startKg', 'step', 'rot', 'note'].forEach((k) => { row.getCell(k).fill = editFill; });
+      ['group', 'ex', 'sets', 'rmin', 'rmax', 'rest', 'prog', 'startKg', 'step', 'rot', 'note', 'alt'].forEach((k) => { row.getCell(k).fill = editFill; });
       row.getCell('demo').font = { color: { argb: 'FF1565C0' }, underline: true };
       row.alignment = { vertical: 'top', wrapText: true };
     });
   }
-  ws.autoFilter = { from: 'A1', to: 'S1' };
+  ws.autoFilter = { from: 'A1', to: 'T1' };
   ws.getColumn('rot').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: ['"yes,no"'] }; });
   ws.getColumn('prog').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: ['"yes,no"'] }; });
   ws.getColumn('ex').eachCell((c, n) => { if (n > 1) c.dataValidation = { type: 'list', allowBlank: false, formulae: [`'Exercise library'!$A$2:$A$${EXERCISES.length + 1}`], showErrorMessage: true, errorTitle: 'Unknown exercise', error: 'Pick an ID from the Exercise library sheet.' }; });
@@ -201,6 +203,7 @@ async function importXlsx(file, out) {
   const val = (row, h) => { const c = row.getCell(hdr[h]); const v = c.value; return v && typeof v === 'object' && 'result' in v ? v.result : v && typeof v === 'object' && 'text' in v ? v.text : v; };
   const workouts = [];
   const errors = [];
+  const altCol = Object.keys(hdr).find((h) => /^alternative/i.test(h));
   // exercises in the library sheet that the app doesn't know yet → custom exercises
   const custom = await readCustomExercises(wb);
   ws.eachRow((row, n) => {
@@ -223,8 +226,11 @@ async function importXlsx(file, out) {
       rest: Number(val(row, 'Rest (s)')) || 90, progression: String(val(row, 'Auto progression') || 'yes').toLowerCase().startsWith('y'),
       startKg: sk === '' || sk == null ? undefined : Number(sk),
       step: st === '' || st == null || !(Number(st) > 0) ? undefined : Number(st),
-      source: hdr['Source'] && val(row, 'Source') ? String(val(row, 'Source')) : undefined, note: val(row, 'Note / cue') ? String(val(row, 'Note / cue')) : ''
+      source: hdr['Source'] && val(row, 'Source') ? String(val(row, 'Source')) : undefined, note: val(row, 'Note / cue') ? String(val(row, 'Note / cue')) : '',
+      alt: altCol && val(row, altCol) ? String(val(row, altCol)).trim() : undefined
     });
+    const altId = w.items[w.items.length - 1].alt;
+    if (altId && !EXERCISE_BY_ID[altId] && !custom[altId]) errors.push(`Row ${n}: unknown Alternative "${altId}"`);
     w._o.push(Number(val(row, 'Order')) || w._o.length + 1);
   });
   if (errors.length) throw new Error(errors.join('\n'));

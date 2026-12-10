@@ -91,7 +91,9 @@ nav.tabs .ico { font-size: 20px; line-height: 1; }
 .alert.info { border-left-color: var(--accent); }
 
 /* workout */
-.topbar { position: sticky; top: var(--safe-t); z-index: 16; margin-top: -18px; background: #0f1115f0; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+/* Solid bar from the very top of the screen (under the iPhone clock too): nothing scrolls through it,
+   so there is no blurry/cloudy band. */
+.topbar { position: sticky; top: 0; z-index: 16; margin-top: calc(-18px - var(--safe-t)); padding-top: var(--safe-t); background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 12px -6px #000c; }
 .topbar .wrap { padding-top: 8px; padding-bottom: 8px; }
 .group { border: 1px solid var(--line); border-radius: var(--r); margin: 12px 0; overflow: hidden; }
 .group > .ghead { background: var(--panel2); padding: 6px 12px; font-size: 12px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
@@ -168,3 +170,8 @@ details.hint[open] { color: var(--text); }
 .rotrow input[data-f="roto"] { flex: 1; min-width: 0; }
 .rotrow label { white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 .rotrow input[type="radio"] { width: 20px; height: 20px; min-height: 0; }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.orderrow { gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.orderrow .tag { color: var(--accent); font-weight: 700; min-width: 26px; }
+.orderrow button { min-width: 44px; }
+.orderrow button[disabled] { opacity: .3; }
