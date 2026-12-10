@@ -175,3 +175,4 @@ details.hint[open] { color: var(--text); }
 .orderrow .tag { color: var(--accent); font-weight: 700; min-width: 26px; }
 .orderrow button { min-width: 44px; }
 .orderrow button[disabled] { opacity: .3; }
+.warnhint { color: var(--warn); }

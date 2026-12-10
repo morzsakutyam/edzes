@@ -60,7 +60,8 @@
     const out = [];
     for (const [sid, sets] of bySession) {
       const sess = DB.get(sid);
-      if (!sess || sess.deleted || sess.snack) continue;
+      // unfinished workouts (e.g. one in progress on the other device, synced half-way) never count
+      if (!sess || sess.deleted || sess.snack || !sess.endedAt) continue;
       sets.sort((a, b) => (a.n - b.n) || (a.at - b.at));
       out.push({ session: sess, sets, date: sess.startedAt });
     }
@@ -151,16 +152,19 @@
     // Light and deload sessions are shown as "last time" but never set the progression base.
     const hist = pool.filter((h) => (h.session.mode || 'normal') === 'normal');
     const shown = pool[0] || histAll[0];
-    const last = hist[0] || pool[0];
+    const last = hist[0]; // only a normal session is a progression base (audit 1.2)
     const res = { sets, kg: null, reps: [], hint: '', last: shown, lastText: '', ex, step: 0, rmin, rmax };
 
     const u = unitOf(ex);
     const easy = mode === 'light' ? 2 : mode === 'deload' ? 3 : 0; // reps in reserve for light / deload days
     if (!last) {
-      if (shown) res.lastText = 'Last (other workout): ' + shown.sets.map((s) => fmtSet(s, ex)).join(', ');
+      const easyOnly = shown && pool.includes(shown); // only light/deload sessions so far
+      if (shown) res.lastText = (easyOnly ? `Last (${shown.session.mode}): ` : 'Last (other workout): ') + shown.sets.map((s) => fmtSet(s, ex)).join(', ');
       res.kg = item.startKg != null && item.startKg !== '' ? Number(item.startKg) : (ex.load === 'bw' ? 0 : null);
+      if (easyOnly) res.kg = perfSummary(shown.sets).topKg; // the weight is known; the reps of an easy day are not a base
       res.reps = Array(sets).fill(rmin);
       const rir = easy ? `stop ${easy}+ reps before failure (${mode === 'light' ? 'light day' : 'deload'})` : 'stop 0–2 reps before failure';
+      if (easyOnly && !easy) { res.hint = `First normal session: same weight as the ${shown.session.mode} day, aim for ${rmin}–${rmax} ${u}, ${rir}.`; return res; }
       res.hint = ex.load === 'bw'
         ? `First time: bodyweight; add kg only if more than ${rmax} ${u} is easy. ${rir[0].toUpperCase() + rir.slice(1)}.`
         : `First time: choose a weight you can do for ${rmin}–${rmax} ${u}; ${rir}.`;

@@ -256,6 +256,22 @@ session(0.02, 'C', [['db-shrug', 22.5, 12]]);
 check('same exercise in another workout (C) sets the shared kg', L.currentKg('db-shrug') === 22.5 && L.targetFor({ ex: 'db-shrug', sets: 2, reps: [12, 20], progression: true }, plan, 'normal').kg === 22.5);
 check('deload weeks: snack days are not training weeks', L.deloadStatus(plan).weekNo >= 1);
 
+console.log('Audit v1.4 fixes');
+reset();
+session(2, 'A', [['db-row', 20, 8], ['db-row', 20, 8]], 'light');
+t = L.targetFor(item('db-row', 3, 8, 12, { startKg: 15 }), plan, 'normal');
+check('only a light session so far → not a progression base: its kg, bottom of the range', t.kg === 20 && t.reps.every((r) => r === 8) && !t.goal && /light/.test(t.lastText), t);
+reset();
+session(2, 'A', [['db-row', 20, 8]], 'deload');
+t = L.targetFor(item('db-row', 3, 8, 12), plan, 'normal');
+check('only a deload session so far → same: kg kept, no +reps progression', t.kg === 20 && t.reps[0] === 8 && !t.goal, t);
+reset();
+session(3, 'A', [['db-row', 20, 10], ['db-row', 20, 10], ['db-row', 20, 10]]);
+const open = session(0.01, 'A', [['db-row', 20, 12], ['db-row', 20, 12], ['db-row', 20, 12]]);
+recs.get(open.id).endedAt = null; // in progress on the other device, synced half-way
+t = L.targetFor(item('db-row', 3, 8, 12), plan, 'normal');
+check('an unfinished synced workout does not change the target', t.kg === 20 && t.reps.join() === '10,10,10', t);
+
 console.log('Exports');
 reset();
 session(1, 'A', [['db-row', 20, 10], ['pull-up', 0, 8], ['pull-up', 5, 6]]);

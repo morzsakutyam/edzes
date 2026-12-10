@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.4.1';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
@@ -96,6 +96,7 @@
     const next = Object.assign({}, S.settings, patch, { updatedAt: DB.stamp() });
     await DB.kvSet('settings', next);
     S.settings = next;
+    autoSync();
   }
 
   async function savePlan(plan) {
@@ -186,7 +187,11 @@
         if (r && r.ok) {
           S.syncMsg = 'Synced ' + fmtTime(Date.now()) + (r.added ? ` · ${r.added} new from other device` : '');
           if (r.planChanged) { S.plan = DB.kvGet('plan'); registerCustomExercises(); if (S.plan && S.plan.id === window.STARTER_PLAN.id) S.starterOffer = false; }
-          if (r.added || r.updated || r.planChanged) { if (S.view !== 'workout') render(); }
+          // settings changed on the other device (turn, beeps, rest mode): use them right away
+          const st = Object.assign({}, DEFAULT_SETTINGS, DB.kvGet('settings', {}));
+          const stChanged = JSON.stringify(st) !== JSON.stringify(S.settings);
+          if (stChanged) S.settings = st;
+          if (r.added || r.updated || r.planChanged || stChanged) { if (S.view !== 'workout') render(); }
           else updateSyncLine();
         } else if (r && r.skipped === 'offline') { S.syncMsg = 'Offline — will sync later'; updateSyncLine(); }
       } catch (e) {
@@ -355,7 +360,8 @@
       slots.set(slot(x), v);
     }
     const round = slots.get(slot(it)).done;
-    const complete = round > 0 && [...slots.values()].every((v) => v.done >= round || v.total < round);
+    // complete = every exercise has done this round, or all of its sets if it has fewer (4 pull-ups + 2 neck)
+    const complete = round > 0 && [...slots.values()].every((v) => v.done >= Math.min(round, v.total));
     return complete ? (Number(block[block.length - 1].rest) || 90) : 0;
   }
 
@@ -398,7 +404,8 @@
   // forSnack: pick one exercise to log as an exercise snack from Home.
   function exPicker(afterIdx, forSnack) {
     const a = S.active, base = !forSnack && a ? a.items[afterIdx] : null; // afterIdx -1: add at the end
-    const blockLen = base && base.group ? (() => { const [s, e] = blockRange(afterIdx); return e - s + 1; })() : 1;
+    // exercises, not cards: a card split by a swap (lat pulldown → pull-up) is still one exercise
+    const blockLen = base && base.group ? (() => { const [s, e] = blockRange(afterIdx); return new Set(a.items.slice(s, e + 1).map((x) => x.origEx || x.ex)).size; })() : 1;
     const canSuper = !!base && blockLen < 4;
     if (S.pickMode !== 'super' || !canSuper) S.pickMode = 'own';
     const last = lastByExercise();
@@ -527,6 +534,7 @@
       <div class="small muted">${it.rows.filter((r) => r.kind === 'normal').length} × ${it.rmin}–${it.rmax} ${u}${ex.perSide ? ' per side' : ''} · ${restTxt}</div></div>
       <a class="btn demo" href="${esc(ex.demo)}" target="_blank" rel="noopener">▶ Demo</a></div>`;
     if (it.origEx && it.origEx !== it.ex) h += `<div class="hint">Instead of ${esc(L.exInfo(it.origEx).name)} today.</div>`;
+    if ((ex.muscles || {}).neck === 1) h += `<div class="hint warnhint">Neck: very light, slow reps, stop 2+ reps before failure for the first 4 weeks. Stop at any pain.</div>`;
     if (it.lastText) h += `<div class="hint">${esc(it.lastText)}</div>`;
     if (it.hint) h += `<div class="hint"><b>${esc(it.hint)}</b></div>`;
     if (it.note) h += `<div class="hint">${esc(it.note)}</div>`;
@@ -637,6 +645,9 @@
   async function switchWorkout(id) {
     const a = S.active, w = workoutById(id);
     if (!w || w.id === a.workoutId) return;
+    if (a.changed && workoutById(a.workoutId) && confirm(`You added or removed exercises in "${a.workoutName}". Keep that exercise list in the plan?\n\nOK = change the plan · Cancel = today only`)) {
+      try { await saveChangesToPlan(); toast('Plan updated'); } catch (e) { alert(e.message); }
+    }
     const fresh = buildItems(w, a.mode, a.sessionId);
     const keep = [], changed = [];
     for (const d of a.items) {
@@ -693,12 +704,13 @@
       if (row.setId) {
         await DB.remove(row.setId);
         row.setId = null;
+        if (S.timer && roundMode(it)) stopTimer(); // the round is not complete any more
       } else {
         if (row.kg == null || row.kg === '') row.kg = 0;
         if (row.reps == null || row.reps === '') row.reps = 0;
         const rec = await DB.put({ type: 'set', sessionId: S.active.sessionId, ex: it.ex, order: it.idx, n: row.n, kg: Number(row.kg), reps: Number(row.reps), kind: row.kind, rir: row.rir, at: Date.now() });
         row.setId = rec.id;
-        if (S.settings.autoTimer && row.kind !== 'warmup') {
+        if (S.settings.autoTimer && row.kind !== 'warmup' && !(row.kind === 'drop' && roundMode(it))) { // in a round a drop set changes nothing
           const sec = restAfterTick(it);
           if (sec) startTimer(sec);
           else if (S.timer) stopTimer(); // mid-round in a superset: the next exercise starts now
@@ -767,25 +779,27 @@
     S.active = null;
     await DB.kvSet('active', null);
     stopTimer();
-    try { await refreshPlanKg(); } catch (e) { console.error(e); }
     autoSync();
     go('summary', sess.id);
   }
 
-  // The plan remembers the weight last used on every exercise (column "Start kg"), in every workout
-  // with progression on — so A and C show the same shrug weight and an export has today's numbers.
-  // Workouts with progression off (X, ATG) keep their own numbers.
-  async function refreshPlanKg() {
-    const plan = clone(S.plan);
-    let changed = false;
-    for (const w of plan.workouts) for (const it of w.items) {
+  // The weight last used on every exercise comes from the log itself (Logic.currentKg), never saved
+  // into the plan: so a finished workout can't overwrite a plan edited on the other device (audit 1.1).
+  // It is shown in the plan editor and written into an exported plan file ("Start kg"), in every workout
+  // with progression on; X / ATG (progression off) keep their own numbers.
+  function planWithCurrentKg(plan) {
+    const p = clone(plan);
+    for (const w of p.workouts) for (const it of w.items) {
       if (it.progression === false) continue;
       const kg = L.currentKg(it.ex);
       if (kg == null || (L.exInfo(it.ex).load === 'bw' && !kg && it.startKg == null)) continue;
-      if (it.startKg !== kg) { it.startKg = kg; changed = true; }
+      it.startKg = kg;
     }
-    if (changed) await savePlan(validatePlan(plan));
+    return p;
   }
+
+  // In a superset with the round-based timer on?
+  function roundMode(it) { const [s, e] = blockRange(it.idx); return e > s && !S.settings.restEachExercise; }
 
   async function discardWorkout(skipConfirm) {
     if (!skipConfirm && !confirm('Discard this workout? Its sets will be deleted.')) return;
@@ -831,10 +845,11 @@
     }
   }
 
+  // Returns false while the sound can't play yet (e.g. "interrupted" after a call): the timer tries again.
   function beep() {
-    if (!S.settings.timerSound || !audioCtx) return;
+    if (!S.settings.timerSound || !audioCtx) return true;
     try {
-      if (audioCtx.state !== 'running') { const p = audioCtx.resume(); if (p && p.catch) p.catch(() => {}); } // e.g. "interrupted" after a call
+      if (audioCtx.state !== 'running') { const p = audioCtx.resume(); if (p && p.catch) p.catch(() => {}); return false; }
       const t0 = audioCtx.currentTime;
       const n = Math.max(1, Math.min(20, Number(S.settings.beepCount) || 10));
       Array.from({ length: n }, (_, k) => k * 0.3).forEach((d) => {
@@ -847,7 +862,7 @@
         o.start(t0 + d); o.stop(t0 + d + 0.2);
       });
     } catch (e) { /* ignore */ }
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+    return true;
   }
 
   function startTimer(sec) {
@@ -891,7 +906,10 @@
     if (left <= 0) {
       if (box) box.classList.add('over');
       if (lbl) lbl.textContent = 'go!';
-      if (!S.timer.beeped) { S.timer.beeped = true; sessionStorage.setItem('timer', JSON.stringify(S.timer)); if (document.visibilityState === 'visible') beep(); }
+      if (!S.timer.beeped && document.visibilityState === 'visible') {
+        if (!S.timer.buzzed) { S.timer.buzzed = true; if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]); }
+        if (beep()) { S.timer.beeped = true; sessionStorage.setItem('timer', JSON.stringify(S.timer)); }
+      }
       if (left < -60000) stopTimer();
     }
   }
@@ -1154,7 +1172,7 @@
             <label class="field"><span>Reps max</span><input inputmode="numeric" data-f="it" data-w="${wi}" data-i="${ii}" data-k="rmax" value="${esc(it.reps[1])}"></label>
             <label class="field"><span>Rest (s)</span><input inputmode="numeric" data-f="it" data-w="${wi}" data-i="${ii}" data-k="rest" value="${esc(it.rest)}"></label>
             <label class="field"><span>Superset</span><select data-f="it" data-w="${wi}" data-i="${ii}" data-k="group"><option value="">none</option>${'abcdefgh'.split('').map((g) => `<option value="${g}" ${it.group === g ? 'selected' : ''}>${g.toUpperCase()}</option>`).join('')}</select></label>
-            <label class="field"><span>kg now</span><input inputmode="decimal" data-f="it" data-w="${wi}" data-i="${ii}" data-k="startKg" value="${esc(it.startKg == null ? '' : it.startKg)}"></label>
+            <label class="field"><span>Start kg${(() => { const k = it.progression !== false ? L.currentKg(it.ex) : null; return k != null ? ` · <b>now ${esc(L.fmtKg(k))}</b>` : ''; })()}</span><input inputmode="decimal" data-f="it" data-w="${wi}" data-i="${ii}" data-k="startKg" value="${esc(it.startKg == null ? '' : it.startKg)}"></label>
             <label class="field"><span>kg step</span><input inputmode="decimal" data-f="it" data-w="${wi}" data-i="${ii}" data-k="step" value="${esc(it.step == null ? '' : it.step)}" placeholder="${esc(d.settings.loadStepKg)}"></label>
           </div>
           <label class="field"><span>Alternative (⇄ in the workout, e.g. when the machine is busy)</span><select data-f="it" data-w="${wi}" data-i="${ii}" data-k="alt"><option value="">none</option>${exOptions(it.alt || '')}</select></label>
@@ -1319,7 +1337,9 @@
     const today = new Date().toDateString();
     let sess = DB.all('session').find((x) => x.snack && !x.deleted && new Date(x.startedAt).toDateString() === today);
     const now = Date.now();
-    if (!sess) sess = await DB.put({ type: 'session', workoutId: SNACK_ID, workoutName: 'Exercise snacks', planId: S.plan.id, mode: 'normal', snack: true, startedAt: now, endedAt: now, note: '' });
+    // One id per local date: snacks logged offline on phone and PC the same day end up in one entry after sync.
+    const d = new Date(now), dayId = `snack-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (!sess) sess = await DB.put({ id: dayId, type: 'session', workoutId: SNACK_ID, workoutName: 'Exercise snacks', planId: S.plan.id, mode: 'normal', snack: true, startedAt: now, endedAt: now, note: '' });
     const mine = DB.all('set').filter((x) => x.sessionId === sess.id);
     const exOrder = [...new Set(mine.sort((x, y) => x.order - y.order).map((x) => x.ex))];
     const order = exOrder.includes(exId) ? exOrder.indexOf(exId) : exOrder.length;
@@ -1415,14 +1435,13 @@
           if (!confirm(`Use "${window.STARTER_PLAN.name}" as your plan? The current plan is replaced; history and weights stay.`)) break;
           await DB.kvSet('starterOffer', window.STARTER_PLAN.id); S.starterOffer = false;
           await savePlan(validatePlan(clone(window.STARTER_PLAN)));
-          try { await refreshPlanKg(); } catch (e2) { console.error(e2); }
           toast('New plan in use'); render(); break;
         }
         case 'starter-keep': await DB.kvSet('starterOffer', window.STARTER_PLAN.id); S.starterOffer = false; render(); break;
         case 'finish': await finishWorkout(); break;
         case 'discard': await discardWorkout(false); break;
-        case 't-15': if (S.timer) { S.timer.endAt -= 15000; S.timer.beeped = false; updateTimerEl(); } break;
-        case 't+15': if (S.timer) { S.timer.endAt += 15000; S.timer.beeped = false; const bx = $('.timer'); if (bx) bx.classList.remove('over'); updateTimerEl(); } break;
+        case 't-15': if (S.timer) { S.timer.endAt -= 15000; S.timer.beeped = false; S.timer.buzzed = false; updateTimerEl(); } break;
+        case 't+15': if (S.timer) { S.timer.endAt += 15000; S.timer.beeped = false; S.timer.buzzed = false; const bx = $('.timer'); if (bx) bx.classList.remove('over'); updateTimerEl(); } break;
         case 't-stop': stopTimer(); break;
         case 'htab': S.histTab = v; render(); break;
         case 'open-session': go('session', v); break;
@@ -1501,10 +1520,10 @@
           await savePlan(p); toast('Plan imported'); render(); break;
         }
         case 'plan-export': {
-          const p = clone(S.plan); delete p.updatedAt;
+          const p = planWithCurrentKg(S.plan); delete p.updatedAt; // "Start kg" = the weight last used
           await download(`edzes-plan-${stamp()}.json`, JSON.stringify(p, null, 2), 'application/json'); break;
         }
-        case 'plan-reset': if (confirm('Replace your plan with the plan from the Excel (starter)? History stays.')) { await savePlan(validatePlan(clone(window.STARTER_PLAN))); try { await refreshPlanKg(); } catch (e2) { console.error(e2); } toast('Starter plan restored'); render(); } break;
+        case 'plan-reset': if (confirm('Replace your plan with the plan from the Excel (starter)? History stays.')) { await savePlan(validatePlan(clone(window.STARTER_PLAN))); toast('Starter plan restored'); render(); } break;
         case 'w-add': {
           const used = new Set(S.draft.workouts.map((w) => w.id));
           const id = 'ABCDEFGHIJKLMNOPQRSTUVWYZ'.split('').find((c) => !used.has(c)) || 'w' + Date.now().toString(36);

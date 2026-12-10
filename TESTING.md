@@ -7,6 +7,19 @@
 - 📱 "Finish" with zero ticked sets offers to discard the workout, so it doesn't appear in History (intended).
 - v1.2 asks: number of beeps (3 / 5 / 10, Settings → During the workout); 60 s rest after supersets.
 
+## v1.4.1 — fixes from the ChatGPT audit of v1.4.0 (logic 67/67, sync 23/23, browser)
+- ✅ Finishing a workout no longer saves the whole plan (current kg is read from the log): no overwrite of a plan edited on the other device.
+- ✅ A workout still in progress on the other device (synced half-way) never counts as "last time".
+- ✅ Only light/deload sessions so far → their kg is kept, but their reps are not a progression base.
+- ✅ Superset timer: 4 pull-ups + 2 neck sets, 3 pull-ups ticked first → no timer; unticking stops it; a drop set in a round changes nothing.
+- ✅ Superset limit counts exercises, not cards split by a swap.
+- ✅ Switch workout asks whether to keep added/removed exercises in the old workout's plan.
+- ✅ Snacks: one id per date (snack-YYYY-MM-DD), so offline snacks on phone and PC merge into one entry.
+- ✅ Settings: changes sync right away; a running app picks up settings from the other device.
+- ✅ Beep retried while the sound is blocked (after a call); vibration once.
+- ✅ Neck exercises show a visible caution line in the workout.
+- Not changed (content, for the research chat): weekly volume vs targets, tibialis target, neck sets in the first session. Not changed: conflict log is per device; a mid-workout backup does not restore the open workout screen.
+
 ## v1.4 (checked by Claude, 10 Dec 2026, browser at iPhone size + automated tests: logic 64/64, sync 23/23)
 - ✅ Plan v2.2 from the Excel (10 workouts, 83 rows, 4 new library exercises); Excel → app → Excel round trip identical (incl. Alternative column and kg).
 - ✅ Edited old starter on a device → "New plan ready" banner; Use new plan → plan replaced, kg from history filled in (shrug 22 kg in A, B, C, F, G).
