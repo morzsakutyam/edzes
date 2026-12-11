@@ -1,7 +1,7 @@
 // Edzés — UI. Plain JavaScript, no build step. Screens: home, workout, summary,
 // history, settings, plan editor. All data goes through DB (db.js).
 (function () {
-  const APP_VERSION = '1.4.3';
+  const APP_VERSION = '1.5.0';
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = window.Logic;
@@ -532,6 +532,9 @@
     const kgLabel = ex.load === 'bw' ? '+kg' : (ex.load === 'db' ? 'kg / hand' : 'kg');
     const [bs, be] = blockRange(it.idx);
     const inBlock = be > bs, lastInBlock = it.idx === be;
+    if (it.movedLater && !it.rows.length) {
+      return `<div class="excard moved" id="ex-${it.idx}"><div class="exhead"><span class="tag">${esc(it.tag)}</span><div style="flex:1"><div class="exname">${esc(ex.name)}</div><div class="small muted">Moved to the end ↓</div></div></div></div>`;
+    }
     const restTxt = !inBlock || S.settings.restEachExercise ? 'rest ' + fmtRest(it.rest) : lastInBlock ? 'then rest ' + fmtRest(it.rest) : 'then next exercise';
     let h = `<div class="excard" id="ex-${it.idx}">
       <div class="exhead"><span class="tag">${esc(it.tag)}</span><div style="flex:1"><div class="exname">${esc(ex.name)}</div>
@@ -539,6 +542,7 @@
       <a class="btn demo" href="${esc(ex.demo)}" target="_blank" rel="noopener">▶ Demo</a></div>`;
     if (it.origEx && it.origEx !== it.ex) h += `<div class="hint">Instead of ${esc(L.exInfo(it.origEx).name)} today.</div>`;
     if ((ex.muscles || {}).neck === 1) h += `<div class="hint warnhint">Neck: very light, slow reps, stop 2+ reps before failure for the first 4 weeks. Stop at any pain.</div>`;
+    if (it.movedLater) h += `<div class="hint">The other sets are at the end of the workout.</div>`;
     if (it.lastText) h += `<div class="hint">${esc(it.lastText)}</div>`;
     if (it.hint) h += `<div class="hint"><b>${esc(it.hint)}</b></div>`;
     if (it.note) h += `<div class="hint">${esc(it.note)}</div>`;
@@ -563,6 +567,7 @@
       <button class="small" data-act="exnote">${it.exNote ? '📝 Note ✓' : '📝 Note'}</button>
       ${swapOptions(it).length > 1 ? `<button class="small" data-act="swap">${it.alt && it.ex !== it.alt ? '⇄ ' + esc(shortName(it.alt)) : '⇄ Swap'}</button>` : ''}
       ${inBlock ? `<button class="small" data-act="order">⇅ Order</button>` : ''}
+      ${it.rows.some((r) => !r.setId) && it.idx < S.active.items.length - 1 ? `<button class="small" data-act="later" aria-label="Move the sets not done yet to the end of the workout">⏭ Later</button>` : ''}
       <button class="small" data-act="ex-add">+ Exercise</button>
       <button class="small ghost" data-act="ex-remove" aria-label="Remove this exercise from today's workout">✕ Remove</button>
     </div>`;
@@ -587,6 +592,8 @@
     const opts = [base];
     const add = (id) => { if (id && window.EXERCISE_BY_ID[id] && !opts.includes(id)) opts.push(id); };
     add(it.alt);
+    L.swapGroup(base).forEach(add);
+    if (it.alt) L.swapGroup(it.alt).forEach(add);
     (L.exInfo(base).harder || []).forEach(add);
     (L.exInfo(it.ex).harder || []).forEach(add);
     add(it.ex);
@@ -624,6 +631,27 @@
     a.items.splice(i + 1, 0, nu);
     await reindexActive(); await saveActive(); render();
     const el = document.getElementById('ex-' + (i + 1)); if (el) el.scrollIntoView({ block: 'center' });
+  }
+
+  // Machine taken: the sets not ticked yet move to a new card at the end of the workout. Ticked sets
+  // stay here; with none ticked this card stays as a "moved to the end" line, so the superset round and
+  // the plan order (if the list is kept at Finish) are unchanged.
+  async function laterExercise(i) {
+    const a = S.active, it = a.items[i];
+    const ticked = it.rows.filter((r) => r.setId), left = it.rows.filter((r) => !r.setId);
+    if (!left.length || i === a.items.length - 1) return;
+    const [s, e] = blockRange(i);
+    const nu = Object.assign(clone(it), { group: null, splitOf: true, exNote: '', rows: left.map((r) => Object.assign({}, r)) });
+    delete nu.movedLater; delete nu.planSets;
+    nu.rest = e > s ? (Number(a.items[e].rest) || 90) : it.rest; // on its own now: the full rest
+    nu.plannedSets = left.filter((r) => r.kind === 'normal').length;
+    it.planSets = it.planSets || it.plannedSets;
+    it.rows = ticked;
+    it.plannedSets = ticked.filter((r) => r.kind === 'normal').length;
+    it.movedLater = true;
+    a.items.push(nu);
+    await reindexActive(); await saveActive(); render();
+    const el = document.getElementById('ex-' + (a.items.length - 1)); if (el) el.scrollIntoView({ block: 'center' });
   }
 
   // Reorder inside a superset (A1 ↔ A2). The rest stays with the position: the last one rests.
@@ -698,8 +726,7 @@
     } else if (act === 'reps+' || act === 'reps-') {
       let v = (Number(row.reps) || 0) + (act === 'reps+' ? repStep : -repStep);
       if (v < 0) v = 0;
-      row.reps = v;
-      await syncRowRecord(it, row);
+      await setReps(it, r, v);
     } else if (act === 'kind') {
       row.kind = ['normal', 'warmup', 'drop'].includes(val) ? val : 'normal';
       renumber(it);
@@ -744,6 +771,17 @@
     return syncRowRecord(it, row);
   }
 
+  // Same for reps: the following sets not done yet get the new number (earlier sets never change).
+  function setReps(it, r, v) {
+    const row = it.rows[r];
+    row.reps = v;
+    for (let k = r + 1; k < it.rows.length; k++) {
+      const o = it.rows[k];
+      if (!o.setId && o.kind === row.kind) o.reps = v;
+    }
+    return syncRowRecord(it, row);
+  }
+
   async function syncRowRecord(it, row) {
     if (!row.setId) return;
     const rec = DB.get(row.setId);
@@ -778,7 +816,14 @@
     if (a.changed && workoutById(a.workoutId) && confirm(`You added or removed exercises. Keep this exercise list in the plan for "${a.workoutName}"?\n\nOK = change the plan · Cancel = today only`)) {
       try { await saveChangesToPlan(); toast('Plan updated'); } catch (e) { alert(e.message); }
     }
-    sess.cfg = a.items.map((it) => ({ ex: it.ex, sets: it.plannedSets || it.rows.filter((r) => r.kind === 'normal').length, reps: [it.rmin, it.rmax], progression: it.progression !== false, step: it.step }));
+    // one entry per exercise; a card split by ⏭ Later adds its sets to the first one
+    sess.cfg = [];
+    for (const it of a.items) {
+      const sets = it.plannedSets || it.rows.filter((r) => r.kind === 'normal').length;
+      const same = sess.cfg.find((c) => c.ex === it.ex);
+      if (same) { same.sets += sets; continue; }
+      sess.cfg.push({ ex: it.ex, sets, reps: [it.rmin, it.rmax], progression: it.progression !== false, step: it.step });
+    }
     await DB.put(sess);
     S.active = null;
     await DB.kvSet('active', null);
@@ -1211,6 +1256,7 @@
         place: ['home', 'gym', 'both'].includes(c.place) ? c.place : 'both',
         harder: Array.isArray(c.harder) ? c.harder.filter((h) => ID.test(String(h))) : [],
         tip: c.tip ? txt(c.tip, 500) : undefined,
+        swap: c.swap ? txt(c.swap, 40) : undefined,
         demo: /^https?:\/\//i.test(String(c.demo || '')) ? String(c.demo).slice(0, 400) : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' exercise form')
       });
     }
@@ -1307,11 +1353,29 @@
   function setSheet(id) {
     const s = DB.get(id);
     const ex = L.exInfo(s.ex);
+    const same = DB.all('set').filter((x) => x.sessionId === s.sessionId && x.ex === s.ex).length;
     openSheet(`<h2 style="margin-top:0">${esc(ex.name)}</h2>
       <div class="grid3"><label class="field"><span>kg</span><input id="s-kg" inputmode="decimal" value="${esc(s.kg)}"></label>
       <label class="field"><span>${ex.mode === 'time' ? 'seconds' : 'reps'}</span><input id="s-reps" inputmode="numeric" value="${esc(s.reps)}"></label>
       <label class="field"><span>type</span><select id="s-kind">${['normal', 'warmup', 'drop'].map((k) => `<option ${s.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label></div>
+      <label class="field"><span>Exercise (logged under the wrong one? change it)</span><select id="s-ex">${exOptions(s.ex)}</select></label>
+      ${same > 1 ? `<label class="switch"><span>All ${same} sets of ${esc(ex.name)} in this workout</span><input type="checkbox" id="s-ex-all" checked></label>` : ''}
       <div class="row" style="margin-top:10px"><button class="danger small" data-act="set-del" data-v="${esc(id)}">Delete set</button><span class="spacer"></span><button data-act="sheet-close">Cancel</button><button class="primary" data-act="set-save" data-v="${esc(id)}">Save</button></div>`);
+  }
+
+  // A set logged under the wrong exercise (e.g. Rotary calf logged as seated calf raise): move it, or
+  // all sets of that exercise in the workout, to the right one. Moving them all also moves the
+  // workout's settings and note for that exercise, so progression and feedback follow.
+  async function changeSetExercise(s, from, to, all) {
+    s.ex = to;
+    const others = all ? DB.all('set').filter((x) => x.sessionId === s.sessionId && x.ex === from && x.id !== s.id) : [];
+    if (others.length) await DB.putMany(others.map((x) => Object.assign(x, { ex: to })));
+    const sess = DB.get(s.sessionId);
+    if (sess && (all || !DB.all('set').some((x) => x.sessionId === s.sessionId && x.ex === from && x.id !== s.id))) {
+      if (Array.isArray(sess.cfg)) sess.cfg.forEach((c) => { if (c.ex === from && !sess.cfg.some((d) => d.ex === to)) c.ex = to; });
+      if (sess.exNotes && sess.exNotes[from] && !sess.exNotes[to]) { sess.exNotes[to] = sess.exNotes[from]; delete sess.exNotes[from]; }
+      await DB.put(sess);
+    }
   }
 
   // Exercise snack: one exercise logged on its own during the day (extra push-ups, pull-ups…).
@@ -1419,11 +1483,12 @@
           const it = S.active.items[Number(b.closest('[data-i]').dataset.i)];
           const base = it.origEx || it.ex;
           const nTicked = it.rows.filter((r) => r.setId).length;
-          openSheet(`<h2 style="margin-top:0">Swap for today</h2><div class="col">${swapOptions(it).map((o) => `<button class="block ${o === it.ex ? 'primary' : ''}" data-act="swap-to" data-i="${it.idx}" data-v="${esc(o)}">${esc(L.exInfo(o).name)}${o === base ? ' (planned)' : o === it.alt ? ' (alternative)' : ' (harder)'}</button>`).join('')}</div>
+          openSheet(`<h2 style="margin-top:0">Swap for today</h2><div class="col">${swapOptions(it).map((o) => `<button class="block ${o === it.ex ? 'primary' : ''}" data-act="swap-to" data-i="${it.idx}" data-v="${esc(o)}">${esc(L.exInfo(o).name)}${o === base ? ' (planned)' : o === it.alt ? ' (alternative)' : L.swapGroup(base).includes(o) || (it.alt && L.swapGroup(it.alt).includes(o)) ? ' (same group)' : ' (harder)'}</button>`).join('')}</div>
             <div class="small muted" style="margin-top:8px">Logged under the exercise you actually do, with its own history and next target.${nTicked ? ` The ${nTicked} ticked set${nTicked > 1 ? 's stay' : ' stays'} under ${esc(L.exInfo(it.ex).name)}; the rest move to the new one.` : ''}</div><div class="row" style="margin-top:10px"><span class="spacer"></span><button data-act="sheet-close">Cancel</button></div>`);
           break;
         }
         case 'swap-to': closeSheet(); await swapExercise(Number(b.dataset.i), v); break;
+        case 'later': await laterExercise(Number(b.closest('[data-i]').dataset.i)); break;
         case 'order': orderSheet(Number(b.closest('[data-i]').dataset.i)); break;
         case 'mv': await moveInBlock(Number(b.dataset.i), v); break;
         case 'switch-w': {
@@ -1464,6 +1529,8 @@
           s.kg = Number(String($('#s-kg').value).replace(',', '.')) || 0;
           s.reps = Number($('#s-reps').value) || 0;
           s.kind = $('#s-kind').value;
+          const to = $('#s-ex').value, from = s.ex;
+          if (to !== from && window.EXERCISE_BY_ID[to]) await changeSetExercise(s, from, to, !!($('#s-ex-all') && $('#s-ex-all').checked));
           await DB.put(s); closeSheet(); autoSync(); render(); break;
         }
         case 'set-del': await DB.remove(v); closeSheet(); autoSync(); render(); break;
@@ -1588,7 +1655,7 @@
         const it = S.active.items[i];
         const val = el.value === '' ? null : Number(String(el.value).replace(',', '.'));
         if (val != null && isNaN(val)) { rerenderCard(i); return; }
-        if (f === 'kg') await setKg(it, r, val); else { it.rows[r].reps = val; await syncRowRecord(it, it.rows[r]); }
+        if (f === 'kg') await setKg(it, r, val); else await setReps(it, r, val);
         await saveActive(); rerenderCard(i);
       } else if (f === 'setting') {
         await saveSettings({ [el.dataset.k]: el.checked });

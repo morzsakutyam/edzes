@@ -59,6 +59,8 @@ const ID = /^[a-z0-9-]{1,60}$/;
     e.demo = link(row) || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(e.name + ' exercise form');
     const tip = cell(row, 'move on when / notes');
     if (tip) e.tip = tip;
+    const swap = cell(row, 'swap group');
+    if (swap) e.swap = String(swap).slice(0, 40);
     out.push(e);
   });
   const ids = new Set(out.map((e) => e.id));
@@ -81,6 +83,7 @@ const ID = /^[a-z0-9-]{1,60}$/;
 //   harder    ids of the next harder step(s)
 //   demo      demo link (video at the right second where available)
 //   tip       "move on when" pass mark / notes, shown under the exercise
+//   swap      swap group: same muscle and movement, interchangeable on the day (⇄ in the workout)
 //   hidden    kept only so old history keeps its name; not offered in pickers
 (function () {
   window.MUSCLES = ${JSON.stringify(MUSCLES, null, 4).replace(/\n}/, '\n  }')};

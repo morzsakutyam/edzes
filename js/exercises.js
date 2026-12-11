@@ -1,5 +1,5 @@
 // Exercise library — GENERATED from the plan Excel's "Exercise library" sheet
-// by tools/library-from-xlsx.js (2026-12-10). Edit the Excel, then re-run the tool.
+// by tools/library-from-xlsx.js (2026-12-11). Edit the Excel, then re-run the tool.
 //
 // Fields:
 //   id        stable id (never change it once logged: history uses it)
@@ -12,6 +12,7 @@
 //   harder    ids of the next harder step(s)
 //   demo      demo link (video at the right second where available)
 //   tip       "move on when" pass mark / notes, shown under the exercise
+//   swap      swap group: same muscle and movement, interchangeable on the day (⇄ in the workout)
 //   hidden    kept only so old history keeps its name; not offered in pickers
 (function () {
   window.MUSCLES = {
@@ -37,12 +38,12 @@
   };
 
   window.EXERCISES = [
-    {"id":"db-press","name":"Dumbbell bench press","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-chest-press/"},
+    {"id":"db-press","name":"Dumbbell bench press","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-chest-press/","swap":"Chest press"},
     {"id":"db-incline-press","name":"Incline dumbbell press","muscles":{"chest":1,"frontdelts":0.5,"triceps":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-incline-press/"},
     {"id":"db-floor-press","name":"Dumbbell floor press","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"db","place":"home","demo":"https://www.strengthlog.com/dumbbell-floor-press/"},
-    {"id":"db-fly","name":"Dumbbell fly","muscles":{"chest":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-chest-fly/"},
-    {"id":"machine-chest-press","name":"Machine chest press","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/machine-chest-press/"},
-    {"id":"cable-fly","name":"Cable fly","muscles":{"chest":1},"load":"cable","place":"gym","demo":"https://www.strengthlog.com/standing-cable-chest-fly/"},
+    {"id":"db-fly","name":"Dumbbell fly","muscles":{"chest":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-chest-fly/","swap":"Chest fly"},
+    {"id":"machine-chest-press","name":"Machine chest press","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/machine-chest-press/","swap":"Chest press"},
+    {"id":"cable-fly","name":"Cable fly","muscles":{"chest":1},"load":"cable","place":"gym","demo":"https://www.strengthlog.com/standing-cable-chest-fly/","swap":"Chest fly"},
     {"id":"push-up","name":"Push-up","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"bw","place":"home","harder":["diamond-push-up"],"demo":"https://www.strengthlog.com/push-up/"},
     {"id":"diamond-push-up","name":"Diamond push-up","muscles":{"triceps":1,"chest":1,"frontdelts":0.5},"load":"bw","place":"home","harder":["deficit-push-up"],"demo":"https://www.youtube.com/watch?v=J0DnG1_S92I"},
     {"id":"deficit-push-up","name":"Deficit push-up","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"bw","place":"home","harder":["explosive-push-up"],"demo":"https://generationiron.com/deficit-push-up-exercise-guide/"},
@@ -98,10 +99,10 @@
     {"id":"negative-muscle-up","name":"Negative muscle-up","muscles":{"lats":1,"triceps":1,"chest":0.5,"biceps":0.5,"frontdelts":0.5},"load":"bw","place":"both","harder":["muscle-up"],"demo":"https://www.youtube.com/watch?v=2NmjC1NMlwQ&t=323s","tip":"Bar stays at the chest through the transition"},
     {"id":"muscle-up","name":"Muscle-up (bar)","muscles":{"lats":1,"triceps":1,"chest":0.5,"biceps":0.5,"frontdelts":0.5},"load":"bw","place":"both","demo":"https://www.youtube.com/watch?v=_iYvlSMgUGE","tip":"Start attempts after: 20 pull-ups, 20 straight bar dips, 20 s L-sit, 10 toes to bar (Heria)"},
     {"id":"lat-pulldown","name":"Lat pulldown","muscles":{"lats":1,"biceps":0.5,"midback":0.5},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/lat-pulldown-with-pronated-grip/"},
-    {"id":"db-row","name":"One-arm dumbbell row","muscles":{"midback":1,"lats":1,"biceps":0.5,"reardelts":0.5},"load":"db","perSide":true,"place":"both","demo":"https://www.strengthlog.com/dumbbell-row/"},
-    {"id":"chest-supported-row","name":"Chest-supported dumbbell row","muscles":{"midback":1,"lats":1,"reardelts":0.5,"biceps":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/chest-supported-dumbbell-row/"},
+    {"id":"db-row","name":"One-arm dumbbell row","muscles":{"midback":1,"lats":1,"biceps":0.5,"reardelts":0.5},"load":"db","perSide":true,"place":"both","demo":"https://www.strengthlog.com/dumbbell-row/","swap":"Horizontal row"},
+    {"id":"chest-supported-row","name":"Chest-supported dumbbell row","muscles":{"midback":1,"lats":1,"reardelts":0.5,"biceps":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/chest-supported-dumbbell-row/","swap":"Horizontal row"},
     {"id":"ring-row","name":"Ring row","muscles":{"midback":1,"lats":1,"biceps":0.5,"reardelts":0.5},"load":"bw","place":"home","harder":["pull-up"],"demo":"https://www.strengthlog.com/ring-row/","tip":"10 at hip-height angle (Heria L1)"},
-    {"id":"machine-row","name":"Seated machine row","muscles":{"midback":1,"lats":1,"biceps":0.5},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/seated-machine-row/"},
+    {"id":"machine-row","name":"Seated machine row","muscles":{"midback":1,"lats":1,"biceps":0.5},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/seated-machine-row/","swap":"Horizontal row"},
     {"id":"db-shrug","name":"Dumbbell shrug","muscles":{"traps":1,"forearms":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-shrug/"},
     {"id":"farmers-carry","name":"Farmer's carry (dumbbells)","muscles":{"forearms":1,"traps":1,"abs":0.5},"load":"db","mode":"time","place":"home","demo":"https://www.strengthlog.com/farmers-walk/","tip":"Heavy dumbbells, tall posture, short quick steps; 30–60 s per set. Add kg when you reach 60 s."},
     {"id":"lying-neck-extension","name":"Lying neck extension (prone, plate on back of head)","muscles":{"neck":1,"traps":0.5},"load":"bw","place":"home","harder":["neck-harness-extension"],"demo":"https://www.youtube.com/watch?v=uI-D4JTcOr4&t=172s","tip":"Huberman: \"probably the most important one\". Start with a 2.5–5 kg plate wrapped in a towel; slow, chin tucked, no jerking. 2–4 sets of 12–20 (up to 30) reps, 1–2 reps short of failure, 2–3×/week. Add load at the top of the range. First session: 1 set only (expect soreness)."},
@@ -109,8 +110,8 @@
     {"id":"side-lying-neck-raise","name":"Side-lying lateral neck raise (plate on side of head)","muscles":{"neck":1,"traps":0.5},"load":"bw","perSide":true,"place":"home","demo":"https://www.youtube.com/watch?v=uI-D4JTcOr4&t=146s","tip":"Huberman: 1 warm-up + 3 work sets of 10–15 per side. Start with a 2.5–5 kg plate wrapped in a towel; slow, chin tucked, no jerking. 2–4 sets of 12–20 (up to 30) reps, 1–2 reps short of failure, 2–3×/week. Add load at the top of the range. First session: 1 set only (expect soreness)."},
     {"id":"neck-harness-extension","name":"Neck harness extension","muscles":{"neck":1,"traps":0.5},"load":"bw","place":"both","demo":"https://www.youtube.com/watch?v=R4X2CnBaXrU&t=8s","tip":"Seated or bent over, plates on the harness; controlled, no swinging, not to failure. Conley 1997 MRI trial: 3×10 at 10RM, 3×/week, 12 weeks → total neck muscle area +13%, extensors about +24%."},
     {"id":"four-way-neck-machine","name":"4-way neck machine (flexion, extension, both sides)","muscles":{"neck":1,"traps":0.5},"load":"machine","place":"gym","demo":"https://www.youtube.com/watch?v=uI-D4JTcOr4&t=62s","tip":"Count one set per direction. Huberman: start light, it is easy to overdo. Start with a 2.5–5 kg plate wrapped in a towel; slow, chin tucked, no jerking. 2–4 sets of 12–20 (up to 30) reps, 1–2 reps short of failure, 2–3×/week. Add load at the top of the range. First session: 1 set only (expect soreness)."},
-    {"id":"db-ohp","name":"Dumbbell overhead press","muscles":{"frontdelts":1,"sidedelts":0.5,"triceps":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-shoulder-press/"},
-    {"id":"machine-ohp","name":"Machine shoulder press","muscles":{"frontdelts":1,"sidedelts":0.5,"triceps":0.5},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/machine-shoulder-press/"},
+    {"id":"db-ohp","name":"Dumbbell overhead press","muscles":{"frontdelts":1,"sidedelts":0.5,"triceps":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-shoulder-press/","swap":"Overhead press"},
+    {"id":"machine-ohp","name":"Machine shoulder press","muscles":{"frontdelts":1,"sidedelts":0.5,"triceps":0.5},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/machine-shoulder-press/","swap":"Overhead press"},
     {"id":"pike-hold","name":"Pike hold (hands and feet on floor)","muscles":{"frontdelts":1,"triceps":0.5,"traps":0.5},"load":"bw","mode":"time","place":"home","harder":["elevated-pike-hold"],"demo":"https://www.youtube.com/watch?v=KNC5lkoE2Fs&t=88s","tip":"Until comfortable (Heria step 1)"},
     {"id":"elevated-pike-hold","name":"Elevated pike hold (feet on a box)","muscles":{"frontdelts":1,"triceps":0.5,"traps":0.5},"load":"bw","mode":"time","place":"home","harder":["wall-walk","elevated-pike-push-up"],"demo":"https://www.youtube.com/watch?v=KNC5lkoE2Fs&t=125s"},
     {"id":"wall-walk","name":"Wall walk (chest to wall, hold at top)","muscles":{"frontdelts":1,"triceps":0.5,"traps":0.5,"abs":0.5},"load":"bw","place":"home","harder":["handstand-kick-up"],"demo":"https://www.youtube.com/watch?v=KNC5lkoE2Fs&t=154s","tip":"3 in a row + 20 s hold at the top (Heria)"},
@@ -125,18 +126,18 @@
     {"id":"l-sit-to-handstand","name":"L-sit to handstand (press up, lower back to L-sit)","muscles":{"frontdelts":1,"triceps":1,"traps":0.5,"abs":0.5},"load":"bw","place":"home","harder":["negative-hspu"],"demo":"https://www.youtube.com/watch?v=fMTlYYHSy2A&t=433s","tip":"4 in a row (Heria #4)"},
     {"id":"negative-hspu","name":"Negative handstand push-up (slow, hold the bottom)","muscles":{"frontdelts":1,"triceps":1,"sidedelts":0.5,"traps":0.5,"abs":0.5},"load":"bw","place":"home","harder":["handstand-push-up"],"demo":"https://www.youtube.com/watch?v=fMTlYYHSy2A&t=578s"},
     {"id":"handstand-push-up","name":"Freestanding handstand push-up","muscles":{"frontdelts":1,"triceps":1,"sidedelts":0.5,"traps":0.5,"abs":0.5},"load":"bw","place":"home","demo":"https://www.youtube.com/watch?v=fMTlYYHSy2A&t=735s"},
-    {"id":"db-lateral-raise","name":"Dumbbell lateral raise","muscles":{"sidedelts":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-lateral-raise/"},
-    {"id":"cable-lateral-raise","name":"Cable lateral raise","muscles":{"sidedelts":1},"load":"cable","perSide":true,"place":"gym","demo":"https://www.strengthlog.com/cable-lateral-raise/"},
-    {"id":"reverse-db-fly","name":"Reverse dumbbell fly","muscles":{"reardelts":1,"midback":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/reverse-dumbbell-flyes/"},
+    {"id":"db-lateral-raise","name":"Dumbbell lateral raise","muscles":{"sidedelts":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-lateral-raise/","swap":"Side delts"},
+    {"id":"cable-lateral-raise","name":"Cable lateral raise","muscles":{"sidedelts":1},"load":"cable","perSide":true,"place":"gym","demo":"https://www.strengthlog.com/cable-lateral-raise/","swap":"Side delts"},
+    {"id":"reverse-db-fly","name":"Reverse dumbbell fly","muscles":{"reardelts":1,"midback":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/reverse-dumbbell-flyes/","swap":"Rear delts"},
     {"id":"band-face-pull","name":"Band face pull","muscles":{"reardelts":1,"midback":0.5},"load":"band","place":"home","demo":"https://www.strengthlog.com/banded-face-pull/"},
-    {"id":"reverse-machine-fly","name":"Reverse machine fly","muscles":{"reardelts":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/reverse-machine-fly/"},
-    {"id":"db-overhead-triceps","name":"Dumbbell overhead triceps extension","muscles":{"triceps":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-standing-triceps-extension/"},
-    {"id":"cable-overhead-triceps","name":"Overhead cable triceps extension","muscles":{"triceps":1},"load":"cable","place":"gym","demo":"https://www.strengthlog.com/overhead-cable-triceps-extension/"},
+    {"id":"reverse-machine-fly","name":"Reverse machine fly","muscles":{"reardelts":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/reverse-machine-fly/","swap":"Rear delts"},
+    {"id":"db-overhead-triceps","name":"Dumbbell overhead triceps extension","muscles":{"triceps":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-standing-triceps-extension/","swap":"Overhead triceps"},
+    {"id":"cable-overhead-triceps","name":"Overhead cable triceps extension","muscles":{"triceps":1},"load":"cable","place":"gym","demo":"https://www.strengthlog.com/overhead-cable-triceps-extension/","swap":"Overhead triceps"},
     {"id":"pushdown","name":"Triceps pushdown","muscles":{"triceps":1},"load":"cable","place":"gym","demo":"https://www.strengthlog.com/tricep-pushdown-with-bar/"},
-    {"id":"incline-db-curl","name":"Incline dumbbell curl","muscles":{"biceps":1,"forearms":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/incline-dumbbell-curl/"},
+    {"id":"incline-db-curl","name":"Incline dumbbell curl","muscles":{"biceps":1,"forearms":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/incline-dumbbell-curl/","swap":"Long-head curl"},
     {"id":"db-preacher-curl","name":"Dumbbell preacher curl","muscles":{"biceps":1,"forearms":0.5},"load":"db","place":"gym","demo":"https://www.strengthlog.com/dumbbell-preacher-curl/"},
     {"id":"hammer-curl","name":"Hammer curl","muscles":{"biceps":1,"forearms":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/hammer-curl/"},
-    {"id":"bayesian-curl","name":"Bayesian cable curl","muscles":{"biceps":1},"load":"cable","perSide":true,"place":"gym","demo":"https://www.strengthlog.com/bayesian-curl/"},
+    {"id":"bayesian-curl","name":"Bayesian cable curl","muscles":{"biceps":1},"load":"cable","perSide":true,"place":"gym","demo":"https://www.strengthlog.com/bayesian-curl/","swap":"Long-head curl"},
     {"id":"wrist-curl","name":"Dumbbell wrist curl","muscles":{"forearms":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-wrist-curl/"},
     {"id":"wrist-extension","name":"Dumbbell wrist extension","muscles":{"forearms":1},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-wrist-extension/"},
     {"id":"bulgarian-split-squat","name":"Bulgarian split squat","muscles":{"quads":1,"glutes":1,"adductors":0.5},"load":"db","perSide":true,"place":"both","demo":"https://www.strengthlog.com/bulgarian-split-squat/"},
@@ -161,15 +162,15 @@
     {"id":"nordic-curl","name":"Nordic hamstring curl (lowering)","muscles":{"hamstrings":1},"load":"bw","place":"home","demo":"https://www.strengthlog.com/nordic-hamstring-eccentric/"},
     {"id":"band-leg-curl","name":"Seated band leg curl","muscles":{"hamstrings":1},"load":"band","place":"home","demo":"https://www.puregym.com/exercises/legs/hamstring-exercises/hamstring-curls/banded-hamstring-curl/"},
     {"id":"ball-leg-curl","name":"Leg curl on ball","muscles":{"hamstrings":1,"glutes":0.5},"load":"bw","place":"home","harder":["nordic-curl"],"demo":"https://www.strengthlog.com/leg-curl-on-ball/"},
-    {"id":"seated-leg-curl","name":"Seated leg curl","muscles":{"hamstrings":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/seated-leg-curl/"},
-    {"id":"lying-leg-curl","name":"Lying leg curl","muscles":{"hamstrings":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/lying-leg-curl/"},
+    {"id":"seated-leg-curl","name":"Seated leg curl","muscles":{"hamstrings":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/seated-leg-curl/","swap":"Leg curl"},
+    {"id":"lying-leg-curl","name":"Lying leg curl","muscles":{"hamstrings":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/lying-leg-curl/","swap":"Leg curl"},
     {"id":"back-extension","name":"45° back extension","muscles":{"hamstrings":1,"glutes":1,"lowerback":1},"load":"bw","place":"gym","demo":"https://www.strengthlog.com/back-extension/","tip":"Hypertrophy doc: gym option for the lower back (and hamstrings)."},
     {"id":"hip-thrust","name":"Hip thrust","muscles":{"glutes":1,"hamstrings":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/hip-thrust/"},
     {"id":"single-leg-hip-thrust","name":"Single-leg hip thrust","muscles":{"glutes":1,"hamstrings":0.5},"load":"bw","perSide":true,"place":"home","demo":"https://www.strengthlog.com/one-legged-hip-thrust/"},
     {"id":"copenhagen-plank","name":"Copenhagen plank","muscles":{"adductors":1,"abs":0.5},"load":"bw","perSide":true,"mode":"time","place":"home","demo":"https://www.strengthlog.com/copenhagen-plank/"},
     {"id":"hip-adduction","name":"Hip adduction machine","muscles":{"adductors":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/hip-adduction-machine/"},
-    {"id":"single-leg-calf-raise","name":"Single-leg calf raise on a step","muscles":{"calves":1},"load":"db","perSide":true,"place":"home","demo":"https://www.puregym.com/exercises/legs/calf-exercises/single-leg-calf-raises/"},
-    {"id":"standing-calf-raise","name":"Standing calf raise","muscles":{"calves":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/standing-calf-raise/"},
+    {"id":"single-leg-calf-raise","name":"Single-leg calf raise on a step","muscles":{"calves":1},"load":"db","perSide":true,"place":"home","demo":"https://www.puregym.com/exercises/legs/calf-exercises/single-leg-calf-raises/","swap":"Calf, straight knee"},
+    {"id":"standing-calf-raise","name":"Standing calf raise","muscles":{"calves":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/standing-calf-raise/","swap":"Calf, straight knee"},
     {"id":"seated-calf-raise","name":"Seated calf raise","muscles":{"calves":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/seated-calf-raise/"},
     {"id":"tibialis-raise","name":"Tibialis raise (back against a wall)","muscles":{"tibialis":1},"load":"bw","place":"home","demo":"https://www.youtube.com/watch?v=uUTQonEpGn8&t=411s","tip":"Ben: 25 reps. Easier: feet closer to the wall, one side at a time, short breaks. Harder: back off the wall."},
     {"id":"jackknife","name":"Jackknife (V-up)","muscles":{"abs":1},"load":"bw","place":"home","harder":["hanging-leg-raise"],"demo":"https://www.youtube.com/watch?v=tzfu4euI2Jw&t=321s","tip":"10 in a row (Heria L5 → L6)"},
@@ -189,6 +190,11 @@
     {"id":"false-grip-ring-pull-up","name":"False-grip ring pull-up","muscles":{"lats":1,"biceps":0.5,"forearms":0.5,"midback":0.5},"load":"bw","place":"home","harder":["ring-muscle-up"],"demo":"https://www.crossfit.com/essentials/crossfit-ring-training-part-3","tip":"8 strict with the false grip held, rings to the lower chest, plus 10+ ring dips → start ring muscle-up attempts (transition drills with feet on the floor first)."},
     {"id":"db-squat","name":"Dumbbell squat (two dumbbells, deep)","muscles":{"quads":1,"glutes":0.5,"adductors":0.5},"load":"db","place":"both","demo":"https://www.strengthlog.com/dumbbell-squat/","tip":"Dumbbells at the sides or on the shoulders. Use when a goblet squat is limited by what you can hold at the chest."},
     {"id":"ring-muscle-up","name":"Ring muscle-up (strict, false grip)","muscles":{"lats":1,"triceps":1,"chest":0.5,"biceps":0.5,"forearms":0.5,"frontdelts":0.5},"load":"bw","place":"home","demo":"https://gmb.io/muscle-up/","tip":"Rings at home because the gym bar is unsuitable. Negatives from the top count as practice."},
+    {"id":"rotary-calf","name":"Rotary calf (machine, legs almost straight)","muscles":{"calves":1},"load":"machine","place":"gym","demo":"https://www.youtube.com/results?search_query=Technogym%20rotary%20calf","tip":"Legs almost straight, as on the placard. 2 s pause in the bottom stretch. Past 25 reps: one leg at a time.","swap":"Calf, straight knee"},
+    {"id":"leg-press-calf-raise","name":"Leg press calf raise","muscles":{"calves":1},"load":"machine","place":"gym","demo":"https://www.youtube.com/results?search_query=leg%20press%20calf%20raise%20exercise%20form","tip":"Balls of the feet on the bottom edge of the plate, knees almost straight, safety stops on.","swap":"Calf, straight knee"},
+    {"id":"cable-row","name":"Seated cable row (Pulley)","muscles":{"midback":1,"lats":1,"biceps":0.5},"load":"cable","place":"gym","demo":"https://www.youtube.com/results?search_query=seated%20cable%20row%20exercise%20form","tip":"Technogym Pulley: let the shoulders come forward for a full stretch, then pull to the belly.","swap":"Horizontal row"},
+    {"id":"pec-deck","name":"Pec deck (machine fly)","muscles":{"chest":1},"load":"machine","place":"gym","demo":"https://www.strengthlog.com/pec-deck/","swap":"Chest fly"},
+    {"id":"lower-back-machine","name":"Lower back machine","muscles":{"lowerback":1},"load":"machine","place":"gym","demo":"https://www.youtube.com/results?search_query=Technogym%20lower%20back%20machine","tip":"When the 45° bench is taken. Not the same exercise: mostly lower back, little hamstring or glute work."},
     {"id":"rings-push-up","name":"Push-up, feet in rings","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5,"abs":0.5},"load":"bw","place":"home","demo":"https://www.strengthlog.com/push-ups-with-feet-in-rings/","harder":["archer-push-up"],"hidden":true},
     {"id":"archer-push-up","name":"Archer push-up","muscles":{"chest":1,"triceps":0.5,"frontdelts":0.5},"load":"bw","perSide":true,"place":"home","demo":"https://www.youtube.com/results?search_query=archer%20push%20up%20exercise%20form","harder":["one-arm-push-up"],"hidden":true},
     {"id":"hanging-knee-raise","name":"Hanging knee raise","muscles":{"abs":1},"load":"bw","place":"both","demo":"https://www.strengthlog.com/hanging-knee-raise/","harder":["hanging-leg-raise"],"hidden":true}

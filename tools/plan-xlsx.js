@@ -61,6 +61,7 @@ async function exportXlsx(plan, out) {
     'Rest (s) = seconds of rest after that exercise. Keep it short (about 30 s) for the first exercise of a superset.',
     'Auto progression = yes: when every set reaches the top of the rep range, the app adds one load step (2.5 kg). no: it repeats last time.',
     'Start kg is optional. Leave empty and simply enter your weight the first time. The app then keeps this column up to date with the kg you last used (all workouts with progression on; not X/ATG), so an export shows your current weights.',
+    'Swap group (Exercise library, last column) is optional: exercises with the same group name (same muscle, same movement) are offered by ⇄ in the workout when the machine is taken.',
     'Alternative (Exercise ID, last column) is optional: the exercise to do instead when the machine or equipment is not there (e.g. lat-pulldown → pull-up). In the workout: ⇄ button. Its sets are logged under the exercise actually done.',
     'kg step is optional. Empty = automatic: +1 kg while the weight is under 15 kg, +2.5 kg from 15 kg (settings in the app). Type a number to fix it for one exercise.',
     'In rotation: kept for older files. The Rotations sheet decides the turns (2–5 workouts); a workout not in the chosen turn is an extra workout you pick yourself (X, ATG).',
@@ -162,13 +163,13 @@ async function exportXlsx(plan, out) {
 
   // ---- Library
   const lib = wb.addWorksheet('Exercise library', { views: [{ state: 'frozen', ySplit: 1 }] });
-  lib.columns = [{ header: 'Exercise ID', width: 26 }, { header: 'Name', width: 36 }, { header: 'Where', width: 8 }, { header: 'Load', width: 22 }, { header: 'Per side', width: 9 }, { header: 'Muscles (direct)', width: 26 }, { header: 'Muscles (indirect)', width: 26 }, { header: 'Harder version', width: 26 }, { header: 'Demo', width: 14 }, { header: 'Counted in', width: 10 }, { header: 'Move on when / notes', width: 60 }];
+  lib.columns = [{ header: 'Exercise ID', width: 26 }, { header: 'Name', width: 36 }, { header: 'Where', width: 8 }, { header: 'Load', width: 22 }, { header: 'Per side', width: 9 }, { header: 'Muscles (direct)', width: 26 }, { header: 'Muscles (indirect)', width: 26 }, { header: 'Harder version', width: 26 }, { header: 'Demo', width: 14 }, { header: 'Counted in', width: 10 }, { header: 'Move on when / notes', width: 60 }, { header: 'Swap group', width: 22 }];
   lib.getRow(1).eachCell((c) => Object.assign(c, head));
   for (const ex of EXERCISES.concat(plan.customExercises || []).filter((e) => !e.hidden)) {
-    const r = lib.addRow([ex.id, ex.name, ex.place, LOAD_NAMES[ex.load] || ex.load, ex.perSide ? 'yes' : '', musclesText(ex, 1), musclesText(ex, 0.5), (ex.harder || []).join(', '), ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', ex.mode === 'time' ? 'seconds' : 'reps', ex.tip || '']);
+    const r = lib.addRow([ex.id, ex.name, ex.place, LOAD_NAMES[ex.load] || ex.load, ex.perSide ? 'yes' : '', musclesText(ex, 1), musclesText(ex, 0.5), (ex.harder || []).join(', '), ex.demo ? { text: 'Demo ▶', hyperlink: ex.demo } : '', ex.mode === 'time' ? 'seconds' : 'reps', ex.tip || '', ex.swap || '']);
     r.getCell(9).font = { color: { argb: 'FF1565C0' }, underline: true };
   }
-  lib.autoFilter = { from: 'A1', to: 'K1' };
+  lib.autoFilter = { from: 'A1', to: 'L1' };
 
   await wb.xlsx.writeFile(out);
   console.log('wrote', out);
@@ -188,7 +189,7 @@ async function readCustomExercises(wb) {
     if (n === 1 || !id || EXERCISE_BY_ID[id]) return;
     const m = {};
     for (const [col, w] of [['muscles (direct)', 1], ['muscles (indirect)', 0.5]]) String(get(row, col)).split(',').map((x) => BY[x.trim().toLowerCase()]).filter(Boolean).forEach((k) => { if (!(k in m)) m[k] = w; });
-    out[id] = { id, name: get(row, 'name') || id, muscles: m, load: LOAD[get(row, 'load').toLowerCase()] || 'db', perSide: /^y/i.test(get(row, 'per side')), mode: /^sec/i.test(get(row, 'counted in')) ? 'time' : undefined, place: get(row, 'where') || 'both', harder: get(row, 'harder version').split(',').map((x) => x.trim()).filter(Boolean), demo: get(row, 'demo'), tip: get(row, 'move on when / notes') || undefined };
+    out[id] = { id, name: get(row, 'name') || id, muscles: m, load: LOAD[get(row, 'load').toLowerCase()] || 'db', perSide: /^y/i.test(get(row, 'per side')), mode: /^sec/i.test(get(row, 'counted in')) ? 'time' : undefined, place: get(row, 'where') || 'both', harder: get(row, 'harder version').split(',').map((x) => x.trim()).filter(Boolean), demo: get(row, 'demo'), tip: get(row, 'move on when / notes') || undefined, swap: get(row, 'swap group') || undefined };
   });
   return out;
 }

@@ -7,6 +7,19 @@
 - 📱 "Finish" with zero ticked sets offers to discard the workout, so it doesn't appear in History (intended).
 - v1.2 asks: number of beeps (3 / 5 / 10, Settings → During the workout); 60 s rest after supersets.
 
+## v1.5.0 — swap groups, ⏭ Later, reps carry forward, change a logged set's exercise (plan v2.4)
+Checked by Claude (11 Dec, browser at iPhone size with a copy of your synced data; logic 76/76, sync 23/23): every step below passed, except the iPhone-only parts (update banner on the phone, real sync).
+By hand on the iPhone:
+1. Update the app. Your plan was saved at Finish, so Today shows "New plan ready: Plan v2.4" → **Use new plan** (D gets the Rotary calf; your history and kg stay).
+2. History → the D workout of 11 Dec → tap a "Seated calf raise" set → Exercise: **Rotary calf** → leave "All 3 sets…" ticked → Save. All three move; the Exercises tab lists them under Rotary calf (65 kg).
+3. Start D → Rotary calf → **⇄ Swap**: standing calf raise, leg-press calf raise, single-leg calf raise are listed as "(same group)"; seated calf raise is not.
+4. Tick 1 set of Rotary calf, ⇄ → standing calf raise: 1 set stays Rotary, 2 move to standing. ⇄ on the new card → back to Rotary works too.
+5. On another exercise tap **⏭ Later**: its sets appear at the end; with nothing ticked the old place shows "Moved to the end ↓". In a superset the partner exercise now gets the full rest after its own set.
+6. Change reps on set 2 → sets 3 and 4 get the same number, set 1 doesn't. Same as kg.
+7. B → 45° back extension → the button reads "⇄ Lower back machine".
+8. kg boxes show 52.5, 67.5 (and 102.5) in full; before, anything like 22.5 was cut to "22." at iPhone width.
+9. Discard the test workout afterwards (Finish with nothing ticked offers it).
+
 ## v1.4.3 — plan v2.3, muscles on the home screen
 By hand:
 1. Update the app (Today → Update). A never-edited starter plan becomes "Plan v2.3" by itself; an imported or edited plan stays as it is.

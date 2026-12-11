@@ -1,4 +1,4 @@
-// STARTER PLAN — v2.3 from the user's Excel (10 Dec 2026, built in the research chat):
+// STARTER PLAN — v2.4 from the user's Excel (11 Dec 2026, built in the research chat):
 // full-body A (home) → B (gym) → C (home); E = 4th day (gym, upper + arms); D = gym leg day (5th day);
 // F → G = 2-day weeks (home); extras not in a turn: H (skill day), X (Heria leg video), ATG (knee).
 // Source of truth: plan/starter-plan.xlsx. Rebuild: node tools/plan-xlsx.js import plan/starter-plan.xlsx,
@@ -21,8 +21,8 @@
 window.STARTER_PLAN = {
   "format": "edzes-plan",
   "version": 1,
-  "id": "starter-2026-12e",
-  "name": "Plan v2.3 (your Excel, 10 Dec)",
+  "id": "starter-2026-12f",
+  "name": "Plan v2.4 (your Excel, 11 Dec)",
   "starter": true,
   "settings": {
     "loadStepKg": 2.5,
@@ -381,7 +381,8 @@ window.STARTER_PLAN = {
           "progression": true,
           "startKg": 20,
           "source": "Your pick: lower back",
-          "note": "45° bench (gym only). Hold a plate when 15 is easy."
+          "note": "45° bench (gym only). Hold a plate when 15 is easy.",
+          "alt": "lower-back-machine"
         },
         {
           "ex": "standing-calf-raise",
@@ -678,7 +679,7 @@ window.STARTER_PLAN = {
           "note": ""
         },
         {
-          "ex": "standing-calf-raise",
+          "ex": "rotary-calf",
           "group": "a",
           "sets": 3,
           "reps": [
@@ -688,8 +689,8 @@ window.STARTER_PLAN = {
           "rest": 90,
           "progression": true,
           "startKg": 40,
-          "source": "Hypertrophy guide v3 (10 Dec)",
-          "note": ""
+          "source": "Gym machine check (11 Dec): Rotary calf = straight-knee calf raise, the standing calf raise type",
+          "note": "Single leg once you pass 25 reps. Legs almost straight, 2 s pause in the stretch. Machine taken: ⇄ offers the other straight-knee calf raises."
         },
         {
           "ex": "atg-split-squat",

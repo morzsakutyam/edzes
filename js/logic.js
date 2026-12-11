@@ -290,6 +290,14 @@
     return { weekNo, every, due: !deloadThisWeek && weekNo >= every, deloadThisWeek };
   }
 
+  // Exercises in the same swap group (Excel "Swap group": same muscle, same movement), for ⇄ when
+  // the machine is taken. The exercise itself and hidden ones are left out.
+  function swapGroup(exId) {
+    const g = exInfo(exId).swap;
+    if (!g) return [];
+    return Object.values(EX()).filter((e) => e.swap === g && e.id !== exId && !e.hidden).map((e) => e.id);
+  }
+
   // Muscles a workout works hard (for the Home screen: "what not to train when something is sore"):
   // [muscle, sets] with direct sets counted 1 and indirect 0.5, 3 sets or more, most first.
   // A tiny workout shows its top two.
@@ -469,7 +477,7 @@
 
   window.Logic = {
     fmtKg, fmtSet, fmtTarget, exInfo, unitOf, weekKey, weekStart, historyOf, finishedSessions, setsOfSession,
-    compare, targetFor, stepUp, stepDown, weeklySets, currentKg, deloadStatus, nextWorkout, activeRotation, rotationWorkouts, mainMuscles, sessionFeedback,
+    compare, targetFor, stepUp, stepDown, weeklySets, currentKg, deloadStatus, nextWorkout, activeRotation, rotationWorkouts, mainMuscles, swapGroup, sessionFeedback,
     toCSV, claudeSummary, CARDIO_NAMES, isWorking
   };
 })();

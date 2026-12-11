@@ -290,5 +290,18 @@ const wA = plan.workouts.find((w) => w.id === 'A');
 check('v2.3: neck 1 set each in A and F, side raise 4 in A', plan.workouts.filter((w) => w.id === 'A' || w.id === 'F').every((w) => w.items.filter((x) => /neck/.test(x.ex)).every((x) => x.sets === 1)) && wA.items.find((x) => x.ex === 'db-lateral-raise').sets === 4);
 check('v2.3: neck target 3, no tibialis target', plan.settings.muscleTargets.neck === 3 && !('tibialis' in plan.settings.muscleTargets));
 
+console.log('Swap groups (plan v2.4)');
+const sg = (id) => L.swapGroup(id).slice().sort().join();
+check('Rotary calf swaps with the straight-knee calf raises, not the seated one', sg('rotary-calf') === 'leg-press-calf-raise,single-leg-calf-raise,standing-calf-raise', sg('rotary-calf'));
+check('groups are symmetric (standing → Rotary too); no group → nothing', L.swapGroup('standing-calf-raise').includes('rotary-calf') && L.swapGroup('seated-calf-raise').length === 0 && L.swapGroup('back-extension').length === 0);
+const groups = {};
+for (const e of ctx.window.EXERCISES) if (e.swap && !e.hidden) (groups[e.swap] = groups[e.swap] || []).push(e);
+const direct = (e) => Object.keys(e.muscles).filter((k) => e.muscles[k] === 1).sort().join();
+const badGroups = Object.entries(groups).filter(([, es]) => es.length < 2 || es.some((e) => direct(e) !== direct(es[0]))).map(([g]) => g);
+check('every swap group has 2+ exercises with the same direct muscles (strict rule)', Object.keys(groups).length === 10 && !badGroups.length, badGroups);
+const wD = plan.workouts.find((w) => w.id === 'D'), wB = plan.workouts.find((w) => w.id === 'B');
+check('v2.4: D has the Rotary calf (one calf exercise), B back extension → lower back machine', wD.items.filter((x) => /calf/.test(x.ex)).map((x) => x.ex).join() === 'rotary-calf' && wB.items.find((x) => x.ex === 'back-extension').alt === 'lower-back-machine');
+check('every plan exercise and alternative exists in the library', plan.workouts.every((w) => w.items.every((x) => ctx.window.EXERCISE_BY_ID[x.ex] && (!x.alt || ctx.window.EXERCISE_BY_ID[x.alt]))));
+
 console.log(`\n${n - failed}/${n} checks passed`);
 process.exit(failed ? 1 : 0);
